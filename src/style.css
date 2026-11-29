@@ -308,7 +308,7 @@ p { text-wrap: pretty; }
   backdrop-filter: blur(14px);
   box-shadow: var(--lift-1);
 }
-.brand-mark { width: 18px; height: 18px; flex: none; }
+.brand-mark { width: 22px; height: 22px; flex: none; }
 
 .nav-menu {
   display: flex;
@@ -431,27 +431,6 @@ p { text-wrap: pretty; }
   column-gap: clamp(2rem, 5vw, 5rem);
   row-gap: 2rem;
   align-items: end;
-}
-
-/* A dateline, the way a journal sets one: a short rule, then the line. No pill, no light. */
-.hero-status {
-  display: flex;
-  align-items: flex-start;
-  gap: .8rem;
-  color: var(--text-2);
-  font-size: .72rem;
-  line-height: 1.5;
-  text-wrap: balance;
-  margin-bottom: 1.5rem;
-}
-.hero-status::before {
-  content: '';
-  flex: none;
-  width: 2.25rem;
-  height: 1px;
-  margin-top: .75em;
-  background: currentColor;
-  opacity: .6;
 }
 
 .hero h1 { margin-bottom: 1.25rem; font-size: clamp(2.7rem, 1.6rem + 4vw, 5rem); }
