@@ -65,7 +65,7 @@
 
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- Decorative robot mascots live here. Pointer events pass through to the page. -->
+<!-- The robots render here. Pointer events pass through to the page. -->
 <canvas class="robot-layer" id="robot-layer" aria-hidden="true"></canvas>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -88,6 +88,7 @@
     <g id="i-close"><path d="M18 6 6 18M6 6l12 12"/></g>
     <g id="i-expand"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></g>
     <g id="i-file"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></g>
+    <g id="i-wheel"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M4.2 16.5l5.6-3.2M19.8 16.5l-5.6-3.2"/></g>
     <g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></g>
     <g id="i-mark" fill="none" stroke-linecap="round">
       <path d="M7 13.5V9.5A2.5 2.5 0 0 1 9.5 7h4M18.5 25h4a2.5 2.5 0 0 0 2.5-2.5v-4" stroke="#c6ec4a" stroke-width="2.8"/>
@@ -125,68 +126,98 @@
   </div>
 </nav>
 
+<div class="world" id="world">
 <main id="main">
 
 <!-- ========================= HERO ========================= -->
 <section class="hero" id="top">
-  <div class="wrap hero-grid">
-    <div class="hero-copy">
-      <span class="hero-status mono">Applying to graduate programs, Fall 2027</span>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="hero-status mono">Applying to graduate programs in robotics and computer vision, Fall 2027</p>
 
-      <h1>
-        <span class="line"><span>Hussain</span></span>
-        <span class="line"><span>Habib<em>.</em></span></span>
-      </h1>
+        <h1><span class="line"><span>Hussain Habib<em>.</em></span></span></h1>
 
-      <p class="lede">
-        I build robot perception that works outside the lab. My work covers
-        computer vision, 3D reconstruction, and scene understanding for teams
-        of robots and for field settings such as agriculture, where conditions
-        are messy and equipment is limited.
-      </p>
+        <p class="lede">
+          I build robot perception that works outside the lab. My work covers
+          computer vision, 3D reconstruction, and scene understanding for teams
+          of robots and for field settings such as agriculture, where conditions
+          are messy and equipment is limited.
+        </p>
 
-      <p class="hero-affil">
-        Final-year computer science student at LUMS with a minor in robotics.
-        Research assistant with Dr. Hassan Jaleel at NARL.
-      </p>
-    </div>
+        <ul class="interests" aria-label="Research interests">
+          <li>Uncertainty-aware perception</li>
+          <li>Multi-sensor fusion</li>
+          <li>Perception on modest hardware</li>
+        </ul>
 
-    <div class="stage" id="stage">
-      <div class="stage-face" id="wing-stage">
-        <canvas id="wing-canvas" role="img" aria-label="Interactive model of a floor plan being explored and classified by a small fleet of robots"></canvas>
-        <div class="stage-labels" id="wing-labels"></div>
-        <div class="stage-meta">
-          <p class="stage-tag mono">Hive-Nav, restaged</p>
-          <p class="stage-hint">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-drag"/></svg>
-            Drag to orbit. Click a room to jump there
-          </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/hussain-habib-cv.pdf" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file"/></svg>
+            Curriculum vitae
+          </a>
+          <a class="btn btn-ghost" href="mailto:hussain04habib@gmail.com">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mail"/></svg>
+            Email
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/Hussain004" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-github"/></svg>
+            GitHub
+          </a>
         </div>
-        <p class="stage-fallback">Interactive floor model needs WebGL</p>
       </div>
+
+      <aside class="profile" aria-label="At a glance">
+        <div class="profile-head">
+          <img class="profile-photo" src="/avatar.webp" alt="Hussain Habib" width="760" height="760" />
+          <div>
+            <p class="profile-degree">B.S. Computer Science, minor in Robotics</p>
+            <p class="profile-school">Lahore University of Management Sciences, May 2027</p>
+          </div>
+        </div>
+        <dl class="profile-facts">
+          <div><dt>CGPA</dt><dd><b>3.79</b> of 4.00, Dean's Honor List three years</dd></div>
+          <div><dt>Lab</dt><dd>Research assistant at NARL with Dr. Hassan Jaleel since June 2024</dd></div>
+          <div><dt>Papers</dt><dd><b>1</b> published as first author, <b>2</b> under review at ICRA 2027</dd></div>
+          <div><dt>Teaching</dt><dd>Teaching assistant for CS-100 and EE-324</dd></div>
+        </dl>
+      </aside>
     </div>
 
-    <div class="hero-foot">
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="/hussain-habib-cv.pdf" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file"/></svg>
-          Curriculum vitae
-        </a>
-        <a class="btn btn-ghost" href="mailto:hussain04habib@gmail.com">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mail"/></svg>
-          Email
-        </a>
-        <a class="btn btn-ghost" href="https://github.com/Hussain004" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-github"/></svg>
-          GitHub
-        </a>
-      </div>
+    <div class="selected">
+      <h2 class="selected-title mono">Selected papers</h2>
+      <ol class="selected-list">
+        <li><a href="#publications">
+          <span class="chip is-pub">Published</span>
+          <b>UAV-based crop reconstruction and trait estimation using RGB imagery without external geospatial infrastructure</b>
+          <span>First author. Computers and Electronics in Agriculture, 2026.</span>
+        </a></li>
+        <li><a href="#research">
+          <span class="chip is-review">Under review</span>
+          <b>Hive-Nav: belief-guided multi-robot room classification and open-vocabulary object search</b>
+          <span>Joint first author. ICRA 2027.</span>
+        </a></li>
+        <li><a href="#publications">
+          <span class="chip is-review">Under review</span>
+          <b>FARMS: field-aligned RGB-LiDAR monitoring system for longitudinal UAV crop phenotyping</b>
+          <span>Co-author. ICRA 2027.</span>
+        </a></li>
+      </ol>
+    </div>
+  </div>
 
-      <dl class="glance">
-        <div><dt>CGPA</dt><dd>3.79<small>of 4.00, Dean's Honor List three years</small></dd></div>
-        <div><dt>Papers</dt><dd>1 + 2<small>one published, two under review at ICRA 2027</small></dd></div>
-        <div><dt>Teaching</dt><dd>2 courses<small>teaching assistant for CS-100 and EE-324</small></dd></div>
-      </dl>
+  <!-- The robots live on this floor. It only shows once they load. -->
+  <div class="yard" id="yard">
+    <div class="wrap">
+      <div class="yard-head">
+        <p class="yard-title mono">The lab floor</p>
+        <p class="yard-hint">Drag a robot to throw it, or double-click one to drive it across this page.</p>
+        <button class="btn btn-ghost yard-drive" id="drive-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wheel"/></svg>
+          Take one for a drive
+        </button>
+      </div>
+      <div class="yard-floor" id="yard-floor"></div>
     </div>
   </div>
 </section>
@@ -692,11 +723,8 @@
     </header>
 
     <div class="about">
-      <div class="portrait reveal">
-        <img src="/avatar.webp" alt="Hussain Habib" width="760" height="760" />
-      </div>
 
-      <div class="about-body reveal" data-delay="1">
+      <div class="about-body reveal">
         <p>
           I joined Dr. Hassan Jaleel's group at the start of my sophomore year
           knowing almost nothing about robotics and already drawn to computer
@@ -798,6 +826,10 @@
     </div>
   </div>
 </footer>
+</div>
+
+<!-- Drive mode overlay, filled by robots.js -->
+<div class="drive-hud" id="drive-hud" hidden></div>
 
 <!-- ========================= PROJECT WINDOWS ========================= -->
 

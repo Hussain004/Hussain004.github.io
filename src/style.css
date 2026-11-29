@@ -71,9 +71,6 @@
      vanish into the background in dark mode. */
   --model-slab:      #e1dac5;
   --model-wall:      #fcfaf3;
-  --model-floor:     #ede9da;
-  --model-corridor:  #d9d2bc;
-  --model-found:     #ddedc0;
   --model-soil:      #cdbb9a;
 
   --ease: cubic-bezier(.22, 1, .36, 1);
@@ -108,9 +105,6 @@
 
   --model-slab:      #2f3d31;
   --model-wall:      #4a5a49;
-  --model-floor:     #1e2a21;
-  --model-corridor:  #27362b;
-  --model-found:     #3b5326;
   --model-soil:      #403a2c;
 
   --lift-1: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 8px rgba(0, 0, 0, .2);
@@ -426,15 +420,11 @@ p { text-wrap: pretty; }
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  grid-template-areas: 'copy stage' 'foot foot';
-  column-gap: clamp(2rem, 4vw, 4rem);
-  row-gap: clamp(1.75rem, 3vw, 2.5rem);
-  align-items: center;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  column-gap: clamp(2rem, 5vw, 5rem);
+  row-gap: 2rem;
+  align-items: end;
 }
-.hero-copy { grid-area: copy; }
-.stage     { grid-area: stage; }
-.hero-foot { grid-area: foot; }
 
 /* A dateline, the way a journal sets one: a short rule, then the line. No pill, no light. */
 .hero-status {
@@ -457,13 +447,12 @@ p { text-wrap: pretty; }
   opacity: .6;
 }
 
-.hero h1 { margin-bottom: 1.25rem; }
-.hero h1 .line { display: block; overflow: hidden; }
+.hero h1 { margin-bottom: 1.25rem; font-size: clamp(2.7rem, 1.6rem + 4vw, 5rem); }
+.hero h1 .line { display: block; overflow: hidden; padding-bottom: .06em; }
 .hero h1 .line > span {
   display: block;
   animation: rise 1s var(--ease) both;
 }
-.hero h1 .line:nth-child(2) > span { animation-delay: .09s; }
 @keyframes rise {
   from { transform: translateY(102%); }
   to   { transform: none; }
@@ -473,18 +462,25 @@ p { text-wrap: pretty; }
   color: var(--accent);
 }
 
-.hero-affil {
-  margin-top: 1.1rem;
-  max-width: 52ch;
-  color: var(--text-3);
-  font-size: .95rem;
+.interests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  list-style: none;
+  margin: 1.4rem 0 1.75rem;
+}
+.interests li {
+  padding: .3rem .75rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  font-size: .85rem;
+  color: var(--text-2);
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: .7rem;
-  margin-bottom: 1.75rem;
 }
 
 .btn {
@@ -512,53 +508,131 @@ p { text-wrap: pretty; }
 }
 .btn-ghost:hover { transform: translateY(-2px); border-color: var(--rule-strong); }
 
-/* At a glance. The four facts a reader looks for first. */
-.glance {
+/* The card a reader checks first: degree, grades, lab, papers, teaching. */
+.profile {
+  position: relative;
+  z-index: 2;
+  padding: 1.25rem 1.4rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--lift-2);
+}
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.profile-photo {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--paper-sunk);
+  border: 1px solid var(--rule);
+}
+.profile-degree { font-weight: 600; line-height: 1.35; }
+.profile-school { font-size: .86rem; color: var(--text-3); line-height: 1.4; margin-top: .15rem; }
+.profile-facts > div {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--rule-strong);
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: .75rem;
+  padding: .7rem 0;
 }
-.glance > div {
-  padding: 1rem 1.25rem 0 0;
-}
-.glance > div + div {
-  padding-left: 1.25rem;
-  border-left: 1px solid var(--rule);
-}
-.glance dt {
+.profile-facts > div + div { border-top: 1px solid var(--rule); }
+.profile-facts dt {
   font-family: var(--mono);
-  font-size: .68rem;
+  font-size: .66rem;
   letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--text-3);
+  padding-top: .2rem;
 }
-.glance dd {
-  font-family: var(--display);
-  font-size: clamp(1.6rem, 1.2rem + 1.3vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -.028em;
-  line-height: 1.1;
-  margin-top: .2rem;
-}
-.glance dd small {
-  display: block;
-  font-family: var(--sans);
-  font-size: .8rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.4;
-  color: var(--text-3);
-  margin-top: .3rem;
-}
+.profile-facts dd { font-size: .9rem; line-height: 1.45; color: var(--text-2); }
+.profile-facts b { color: var(--text); font-weight: 700; }
 
-/* --- The wing: 3D stage --------------------------------------------------- */
-.stage {
+/* Three papers, so a reader sees the record before scrolling. */
+.selected {
   position: relative;
-  aspect-ratio: 1 / .82;
-  border-radius: var(--r-xl);
+  z-index: 2;
+  margin-top: clamp(2.25rem, 4vw, 3.25rem);
 }
+.selected-title {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  color: var(--text-3);
+  font-size: .72rem;
+  margin-bottom: .9rem;
+}
+.selected-title::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+.selected-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.75rem, 1.5vw, 1.1rem);
+  list-style: none;
+}
+.selected-list a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .5rem;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--surface) 70%, transparent);
+  transition: border-color .2s, transform .25s var(--ease), box-shadow .25s var(--ease);
+}
+.selected-list a:hover { border-color: var(--rule-strong); transform: translateY(-2px); box-shadow: var(--lift-1); }
+.selected-list b { font-weight: 600; font-size: .95rem; line-height: 1.35; letter-spacing: -.005em; }
+.selected-list span:last-child { margin-top: auto; font-size: .82rem; color: var(--text-3); }
 
-/* The look shared by the hero stage and the demo stages in the windows */
+/* The lab floor. A strip of taped floor where the robots wander. It stays
+   hidden unless robots.js manages to start, so nothing here can promise a
+   robot that is not there. */
+.yard { display: none; position: relative; margin-top: clamp(2rem, 4vw, 3rem); }
+.has-robots .yard { display: block; }
+.yard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  margin-bottom: .75rem;
+}
+.yard-title { color: var(--text-3); font-size: .72rem; }
+.yard-hint { flex: 1 1 20rem; font-size: .9rem; color: var(--text-3); }
+.yard-drive { padding: .5rem 1rem; font-size: .85rem; }
+.yard-floor {
+  position: relative;
+  height: clamp(190px, 24vw, 240px);
+  border-radius: var(--r-lg);
+  border: 1px dashed var(--rule-strong);
+  background:
+    radial-gradient(circle, color-mix(in oklab, var(--ink) 14%, transparent) 1px, transparent 1.4px) 0 0 / 24px 24px,
+    color-mix(in oklab, var(--paper-sunk) 55%, transparent);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Hazard tape at the two loading corners */
+.yard-floor::before,
+.yard-floor::after {
+  content: '';
+  position: absolute;
+  width: 64px;
+  height: 10px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, var(--signal) 0 7px, var(--ink) 7px 14px);
+  opacity: .55;
+}
+.yard-floor::before { top: 14px; left: 14px; }
+.yard-floor::after { bottom: 14px; right: 14px; }
+
+/* The look shared by the demo stages in the windows */
 .stage-face {
   border-radius: var(--r-xl);
   overflow: hidden;
@@ -569,87 +643,13 @@ p { text-wrap: pretty; }
   cursor: grab;
 }
 .stage-face.is-grabbing { cursor: grabbing; }
-.stage > .stage-face { position: absolute; inset: 0; }
 .stage-face canvas { width: 100%; height: 100%; }
 
-/* Tag and hint share one top-left stack. */
-.stage-meta {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  right: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: .4rem;
-  pointer-events: none;
-  z-index: 2;
-}
-.stage-tag {
-  padding: .25rem .6rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface) 88%, transparent);
-  border: 1px solid var(--rule);
-  color: var(--text-2);
-  font-size: .64rem;
-  font-weight: 600;
-}
-
-/* Room labels are HTML, positioned from projected 3D points. Crisper than
-   3D text and free to restyle. */
 .stage-labels {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.room-label {
-  position: absolute;
-  transform: translate(-50%, -50%) scale(.85);
-  padding: .28rem .6rem;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  box-shadow: var(--lift-1);
-  font-family: var(--mono);
-  font-size: .65rem;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--text-2);
-  opacity: 0;
-  /* hidden rather than merely transparent, so an unclassified room is not
-     a focus stop for keyboard users */
-  visibility: hidden;
-  transition: opacity .45s var(--ease), transform .45s var(--ease), visibility .45s;
-}
-.room-label.is-found {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, -50%) scale(1);
-  background: var(--sprout-soft);
-  border-color: color-mix(in oklab, var(--sprout) 45%, transparent);
-  color: var(--sprout-ink);
-}
-/* a thumb needs more than a 65px-wide pill */
-@media (pointer: coarse) {
-  .room-label { padding: .55rem .85rem; font-size: .68rem; }
-}
-
-.stage-hint {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  color: var(--text-3);
-  font-family: var(--mono);
-  font-size: .65rem;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  pointer-events: none;
-  transition: opacity .4s;
-}
-.stage-face.is-touched .stage-hint { opacity: 0; }
-
 .stage-fallback {
   position: absolute;
   inset: 0;
@@ -667,16 +667,8 @@ p { text-wrap: pretty; }
 
 @media (max-width: 900px) {
   .hero { padding-top: 5.75rem; }
-  .hero-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'copy' 'stage' 'foot'; }
-  .stage { aspect-ratio: 1 / .78; }
-  /* the first room label lands where the hint sits, so the hint drops to the bottom edge */
-  .stage-meta { top: auto; bottom: .8rem; flex-direction: column-reverse; }
-  .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .glance > div { padding: 1rem 1rem 1rem 0; }
-  .glance > div + div { padding-left: 0; border-left: 0; }
-  .glance > div:nth-child(even) { padding-left: 1rem; border-left: 1px solid var(--rule); }
-  /* three facts, so the last one takes the whole second row */
-  .glance > div:nth-child(3) { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .selected-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Agri-JEPA report. What a grower is handed back from one UAV pass: how
@@ -1537,23 +1529,7 @@ dialog.win::backdrop {
 /* --------------------------------------------------------------------------
    16. About
    -------------------------------------------------------------------------- */
-.about {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: clamp(2rem, 4vw, 4rem);
-  align-items: start;
-}
-.portrait {
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  box-shadow: var(--lift-2);
-  background: var(--paper-sunk);
-  aspect-ratio: 4 / 5;
-  position: sticky;
-  top: 6rem;
-}
-.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.about { max-width: 52rem; }
 .about-body > * + * { margin-top: 1.15rem; }
 .about-body > p { color: var(--text-2); max-width: var(--measure); }
 
@@ -1626,10 +1602,6 @@ dialog.win::backdrop {
 }
 .cert:hover .verify { color: var(--accent); }
 
-@media (max-width: 760px) {
-  .about { grid-template-columns: 1fr; }
-  .portrait { max-width: 220px; position: static; }
-}
 
 /* --------------------------------------------------------------------------
    17. Footer
@@ -1746,8 +1718,8 @@ code {
     transition: none;
   }
   .wrap { width: 100%; }
-  .skip, .nav, .robot-layer, .hero-actions, .stage, .crop-stage, .hero::before, .hero::after,
-  .grow-report, .grow-frame, .stage-hint, .copy-mail, .footer .socials,
+  .skip, .nav, .robot-layer, .drive-hud, .yard, .hero-actions, .crop-stage, .hero::before, .hero::after,
+  .grow-report, .grow-frame, .copy-mail, .footer .socials,
   dialog.win, .compare, .ball-stage, .ball-controls, .ball-meter, .fig-cap {
     display: none !important;
   }

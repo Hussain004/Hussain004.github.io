@@ -119,28 +119,6 @@ function lazyScene({ host, canvas, labels, load, init }) {
   }
 }
 
-/* --- the hero, Hive-Nav restaged ----------------------------------------- */
-const stage = $('#stage')
-if (stage) {
-  const wing = lazyScene({
-    host: $('#wing-stage'), canvas: $('#wing-canvas'), labels: $('#wing-labels'),
-    load: () => import('./wing.js'),
-    init: (mod, canvas, labels) => mod.createWing(canvas, labels, {
-      onPick: (section) => $(section)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }),
-    }),
-  })
-  let onScreen = false
-  const sync = () => {
-    if (onScreen && !document.hidden) wing.ensure().then(() => { if (onScreen) wing.start() })
-    else wing.stop()
-  }
-  new IntersectionObserver((entries) => {
-    onScreen = entries[0].isIntersecting
-    sync()
-  }, { rootMargin: '200px' }).observe(stage)
-  document.addEventListener('visibilitychange', sync)
-}
-
 /* --- the crop survey beside the publication ------------------------------ */
 const cropStage = $('#crop-stage')
 if (cropStage) {

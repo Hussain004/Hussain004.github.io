@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { ROOM_DEFS } from './src/mission.js'
 
 const html = readFileSync('./index.html', 'utf8')
 const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
@@ -11,7 +10,6 @@ for (const [, id] of html.matchAll(/data-open="([^"]+)"/g)) {
   assert.ok(ids.has(id), `data-open="${id}" has no dialog`)
   assert.match(html, new RegExp(`<dialog[^>]*id="${id}"`), `${id} is not a dialog`)
 }
-for (const room of ROOM_DEFS) assert.ok(ids.has(room.section.slice(1)), `room ${room.key} points at missing ${room.section}`)
 
 // every local image exists
 for (const [, src] of html.matchAll(/src="(\/[^"]+\.(?:webp|png|jpg|svg))"/g)) {
