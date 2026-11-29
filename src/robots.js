@@ -325,7 +325,9 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
       attribute float aBirth;
       uniform float uTime, uLife;
       varying float vA;
+      varying vec2 vUv;
       void main() {
+        vUv = uv;
         vA = clamp(1.0 - (uTime - aBirth) / uLife, 0.0, 1.0);
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
       }`,
@@ -333,8 +335,10 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
       uniform vec3 uColor;
       uniform float uAlpha;
       varying float vA;
+      varying vec2 vUv;
       void main() {
-        gl_FragColor = vec4(uColor, uAlpha * vA * vA);
+        float edge = 1.0 - smoothstep(.28, .5, max(abs(vUv.x - .5), abs(vUv.y - .5)));
+        gl_FragColor = vec4(uColor, uAlpha * vA * vA * edge);
         #include <colorspace_fragment>
       }`,
   })
@@ -533,7 +537,8 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     const title = (el.querySelector('.card-title, b, h3') || el).childNodes[0]?.textContent?.trim() || el.textContent.trim()
     let short = title.split(':')[0]
     if (short.length > 44) short = `${short.slice(0, 42).replace(/\s+\S*$/, '')}...`
-    if (el.dataset.open) return { act: () => el.click(), label: `Open ${short}` }
+    const verb = /^(open|read|see)\b/i.test(short) ? '' : 'Open '
+    if (el.dataset.open) return { act: () => el.click(), label: `${verb}${short}` }
     const a = el.matches('a[href]') ? el : el.querySelector('a.btn[href]')
     if (!a) return {}
     const href = a.getAttribute('href')
@@ -543,7 +548,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
       return { act: () => { autopilot = stops.find((s) => s.id === id) || null }, label: `Drive to ${name}` }
     }
     if (href.startsWith('mailto:')) return { act: () => { location.href = a.href }, label: 'Write an email' }
-    return { act: () => window.open(a.href, '_blank', 'noopener'), label: `Open ${short}` }
+    return { act: () => window.open(a.href, '_blank', 'noopener'), label: `${verb}${short}` }
   }
 
   /* --- HUD ------------------------------------------------------------------------------ */
@@ -654,6 +659,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
         html.classList.remove('is-driving')
         world.style.transform = ''
         scrollTo({ top: ry - H / 2, behavior: 'instant' })
+        dispatchEvent(new Event('robots:parked'))
         html.style.scrollBehavior = ''
         hud.hidden = true
         driving = false

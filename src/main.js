@@ -65,6 +65,8 @@ addEventListener('scroll', () => {
   nav?.classList.toggle('is-scrolled', y > 30)
   lastY = y
 }, { passive: true })
+// parking a robot jumps the page, which is not the reader scrolling down
+addEventListener('robots:parked', () => { lastY = Infinity })
 
 /* Mark the section currently in view. rootMargin biases the trigger toward
    the upper third so the highlight changes when a section actually reads
