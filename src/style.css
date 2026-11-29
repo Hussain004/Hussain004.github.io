@@ -1689,7 +1689,11 @@ dialog.win::backdrop {
    The page becomes the floor. robots.js writes one transform per frame on
    .world and draws the robot with a camera built from the same numbers.
    -------------------------------------------------------------------------- */
-.is-driving { overflow: hidden; cursor: crosshair; }
+/* touch-action and overscroll keep a held finger steering instead of
+   panning, zooming, or pulling to refresh */
+.is-driving { overflow: hidden; overscroll-behavior: none; cursor: crosshair; }
+.is-driving body { overscroll-behavior: none; }
+.is-driving .world { touch-action: none; }
 .is-driving .world {
   position: fixed;
   top: 0;

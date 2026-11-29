@@ -464,7 +464,10 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
       Object.assign(canvas.style, { left: '', top: '', width: '', height: '' })
     } else {
       const f = pageRect(floor)
-      box0 = { L: f.x - MARGIN.x, T: f.y - MARGIN.top, W: f.w + MARGIN.x * 2, H: f.h + MARGIN.top + MARGIN.bottom }
+      // never wider than the page, or a phone could pan sideways onto it
+      const L = Math.max(0, f.x - MARGIN.x)
+      const R = Math.min(html.clientWidth, f.x + f.w + MARGIN.x)
+      box0 = { L, T: f.y - MARGIN.top, W: R - L, H: f.h + MARGIN.top + MARGIN.bottom }
       Object.assign(canvas.style, { left: `${box0.L}px`, top: `${box0.T}px`, width: `${box0.W}px`, height: `${box0.H}px` })
     }
     renderer.setPixelRatio(dpr)

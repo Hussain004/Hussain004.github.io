@@ -23,14 +23,15 @@ $('#theme-toggle')?.addEventListener('click', () => {
 
 /* --------------------------------------------------------------------------
    Lab floor robots and drive mode
-   The floor is hidden until the robots load, so a failed WebGL context
-   leaves no empty strip behind. robots.js pauses itself off screen.
+   The floor is reserved up front and removed again if WebGL fails, so a
+   failed context leaves no empty strip. robots.js pauses itself off screen.
    -------------------------------------------------------------------------- */
 const robotLayer = $('#robot-layer')
 if (robotLayer && $('#yard-floor')) {
+  // reserve the floor before three.js arrives, so nothing below it jumps
+  document.documentElement.classList.add('has-robots')
   import('./robots.js')
     .then(({ createRobots }) => {
-      document.documentElement.classList.add('has-robots')
       return createRobots(robotLayer, {
         floor: $('#yard-floor'), world: $('#world'), hud: $('#drive-hud'), button: $('#drive-btn'), reduced,
       })
