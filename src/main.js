@@ -22,16 +22,24 @@ $('#theme-toggle')?.addEventListener('click', () => {
 })
 
 /* --------------------------------------------------------------------------
-   Gutter robots
-   A decorative canvas layer. It reads the same colour tokens as the page and
-   pauses itself when the tab is hidden or the gutters are too narrow.
+   Lab floor robots and drive mode
+   The floor is hidden until the robots load, so a failed WebGL context
+   leaves no empty strip behind. robots.js pauses itself off screen.
    -------------------------------------------------------------------------- */
 const robotLayer = $('#robot-layer')
-if (robotLayer) {
+if (robotLayer && $('#yard-floor')) {
   import('./robots.js')
-    .then(({ createRobots }) => createRobots(robotLayer, { reduced }))
-    .then((robots) => { if (robots) themeListeners.add(robots.refreshTheme) })
-    .catch(() => {})
+    .then(({ createRobots }) => {
+      document.documentElement.classList.add('has-robots')
+      return createRobots(robotLayer, {
+        floor: $('#yard-floor'), world: $('#world'), hud: $('#drive-hud'), button: $('#drive-btn'), reduced,
+      })
+    })
+    .then((robots) => {
+      if (robots) themeListeners.add(robots.refreshTheme)
+      else document.documentElement.classList.remove('has-robots')
+    })
+    .catch(() => document.documentElement.classList.remove('has-robots'))
 }
 
 /* --------------------------------------------------------------------------

@@ -1,488 +1,1030 @@
-/* Decorative robot mascots in the page gutters, rendered as low-poly clay
-   models with three.js so they match the Hive-Nav stage. Models face the
-   camera and have real depth; ground vehicles use forward-only steering
-   kinematics, while the quadrotor is free to strafe. The canvas ignores
-   pointer events, so links and buttons underneath stay clickable. */
+/* The lab floor and drive mode.
+
+   Robots live in page coordinates: x across the page, y down it, z up off
+   it. In three.js that is X = x, Z = y, Y = z, so the page is the ground
+   plane. One perspective camera is built from the same numbers as a CSS
+   transform, `translate(c) perspective(P) rotateX(th) rotateZ(phi)
+   translate(-r)`. While the page lies flat (th = 0) the camera looks straight
+   down and the canvas lines up with the document pixel for pixel. In drive
+   mode the same transform tilts the page itself, so the robot drives on the
+   live document.
+
+   Looking straight down at a robot shows only its roof, so on the flat page
+   each model leans back toward the reader (LEAN) and reads as a three
+   quarter view. The lean eases out as the page tilts in, where the camera
+   supplies the angle for real.
+
+   Dynamics are in fleet.js. This file draws, takes input, and runs the
+   drive mode. */
 
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, AmbientLight, DirectionalLight,
-  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, CircleGeometry,
-  RingGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide,
+  WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight,
+  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, CircleGeometry, PlaneGeometry,
+  RingGeometry, MeshStandardMaterial, MeshBasicMaterial, ShadowMaterial, ShaderMaterial,
+  InstancedMesh, InstancedBufferAttribute, CanvasTexture, Matrix4, Vector2, Vector3,
+  Quaternion, Plane, Raycaster, Color, DoubleSide, DynamicDrawUsage,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { KINDS, makeRobot, stepRobot, collide, wander, arrive, feet, clamp, wrap } from './fleet.js'
 
-const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
-const TAU = Math.PI * 2
-
-const KINDS = [
-  { shape: 'quad',   tone: 'peri',   r: 17, speed: .48, turn: .05, holonomic: true },
-  { shape: 'jackal', tone: 'amber',  r: 16, speed: .42, turn: .055 },
-  { shape: 'husky',  tone: 'sprout', r: 18, speed: .34, turn: .04 },
-  { shape: 'spot',   tone: 'clay',   r: 16, speed: .46, turn: .075 },
+const LEAN = .62          // how far each model leans toward the reader on the flat page
+const P_FLAT = 1600       // perspective distance while the page is flat
+const MARGIN = { x: 60, top: 90, bottom: 50 }   // canvas overhang around the floor
+const TRACK_LIFE = 14
+const STOPS = [
+  ['top', 'Start'], ['questions', 'Questions'], ['research', 'Research'], ['publications', 'Publications'],
+  ['projects', 'Projects'], ['experience', 'Experience'], ['about', 'About'], ['contact', 'Contact'],
 ]
+const ZONES = '.card[data-open], .ev, .selected-list a, .earlier a, .pub, .hero-actions a, .project .pub-actions a, .text-link, .mailto'
 
-function measure() {
-  const vw = innerWidth
-  const vh = innerHeight
-  const gutter = clamp(vw * .05, 20, 80)
-  const wrap = Math.min(vw - gutter * 2, 1240)
-  const bandWidth = (vw - wrap) / 2
-  if (bandWidth < 62) return null
-  const pad = Math.max(8, bandWidth * .16)
-  return {
-    vw, vh,
-    dpr: Math.min(devicePixelRatio || 1, 2),
-    bands: {
-      left: { min: pad, max: bandWidth - pad },
-      right: { min: vw - bandWidth + pad, max: vw - pad },
-    },
-    top: 92,
-    bottom: vh - 28,
-  }
-}
+const ease = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+const lerp = (a, b, t) => a + (b - a) * t
 
-export function createRobots(canvas, { reduced = false } = {}) {
-  if (reduced) return null
-  const metrics = measure()
-  if (!metrics) return null
-
+export function createRobots(canvas, { floor, world, hud, button, reduced = false }) {
+  if (!floor || !world) return null
   let renderer
   try {
     renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
   } catch { return null }
-  renderer.setPixelRatio(metrics.dpr)
-  renderer.setSize(metrics.vw, metrics.vh, false)
   renderer.setClearColor(0x000000, 0)
+  renderer.shadowMap.enabled = true
 
+  const html = document.documentElement
   const scene = new Scene()
-  const camera = new PerspectiveCamera(2 * Math.atan(metrics.vh / 1800) * 180 / Math.PI,
-                                       metrics.vw / metrics.vh, 1, 3000)
-  camera.position.set(0, 0, 900)
+  const camera = new PerspectiveCamera(30, 1, 2, 10000)
+  camera.matrixAutoUpdate = true
 
-  scene.add(new AmbientLight(0xffffff, .85))
-  const key = new DirectionalLight(0xffffff, 1.55)
-  key.position.set(-320, 460, 720)
-  scene.add(key)
-  const fill = new DirectionalLight(0xffffff, .5)
-  fill.position.set(400, -220, 500)
-  scene.add(fill)
-  const rim = new DirectionalLight(0xffffff, .6)
-  rim.position.set(80, 120, -500)
-  scene.add(rim)
+  /* --- light ------------------------------------------------------------------ */
+  const hemi = new HemisphereLight(0xffffff, 0xb8ad93, 1.9)
+  scene.add(hemi)
+  const sun = new DirectionalLight(0xffffff, 2.4)
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.camera.near = 100
+  sun.shadow.camera.far = 4000
+  Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900 })
+  sun.shadow.bias = -.0004
+  sun.shadow.normalBias = .6
+  scene.add(sun, sun.target)
+  const SUN_DIR = new Vector3(-.42, 1, -.55).normalize().multiplyScalar(1600)
 
-  const style = getComputedStyle(document.documentElement)
-  const read = (name, fallback) => style.getPropertyValue(name).trim() || fallback
-  const fallbacks = ['#4f46b8', '#a8431e', '#456917', '#c3455e']
-  const bodyMats = ['peri', 'amber', 'sprout', 'clay'].map((tone, i) => ({
-    tone: `--${tone}`, fallback: fallbacks[i],
-    mat: new MeshStandardMaterial({ color: read(`--${tone}`, fallbacks[i]), roughness: .74, metalness: .04 }),
-  }))
-  const darkMat = new MeshStandardMaterial({ color: read('--ink', '#14231b'), roughness: .66 })
-  const trimMat = new MeshStandardMaterial({ color: read('--rule-strong', '#c3bea6'), roughness: .7 })
-  const signalMat = new MeshBasicMaterial({ color: read('--signal', '#c6ec4a') })
-  const shadowMat = new MeshBasicMaterial({ color: read('--ink', '#14231b'), transparent: true, opacity: .12, depthWrite: false })
-  const themed = [
-    { tone: '--ink', fallback: '#14231b', mat: darkMat },
-    { tone: '--rule-strong', fallback: '#c3bea6', mat: trimMat },
-    { tone: '--signal', fallback: '#c6ec4a', mat: signalMat },
-    { tone: '--ink', fallback: '#14231b', mat: shadowMat },
-    ...bodyMats,
-  ]
+  const shadowPlane = new Mesh(new PlaneGeometry(6000, 6000), new ShadowMaterial({ opacity: .16 }))
+  shadowPlane.rotation.x = -Math.PI / 2
+  shadowPlane.receiveShadow = true
+  scene.add(shadowPlane)
 
-  function refreshTheme() {
-    const cs = getComputedStyle(document.documentElement)
-    themed.forEach((entry) => entry.mat.color.set(cs.getPropertyValue(entry.tone).trim() || entry.fallback))
+  /* --- materials ---------------------------------------------------------------- */
+  const std = (color, roughness = .6, metalness = 0) => new MeshStandardMaterial({ color, roughness, metalness })
+  const glow = (color) => new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .9, roughness: .4 })
+  const M = {
+    yellow: std('#f2b215', .5),
+    black: std('#25282b', .55),
+    charcoal: std('#3b4045', .5),
+    rubber: std('#17191b', .92),
+    metal: std('#aab1b5', .35, .45),
+    white: std('#efede7', .45),
+    glass: std('#0b0f12', .15, .3),
+    pcb: std('#2e6a3c', .6),
+    lime: glow('#c6ec4a'),
+    red: glow('#ff4d3d'),
+    blur: new MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: .1, depthWrite: false, side: DoubleSide }),
   }
 
-  /* --- geometry helpers -------------------------------------------------- */
-  const mesh = (geometry, mat, x = 0, y = 0, z = 0) => {
-    const m = new Mesh(geometry, mat)
-    m.position.set(x, y, z)
-    return m
-  }
-  const box = (w, h, d, mat, x = 0, y = 0, z = 0) => mesh(new BoxGeometry(w, h, d), mat, x, y, z)
-  const rounded = (w, h, d, r, mat, x = 0, y = 0, z = 0) =>
-    mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z)
-  const dot = (r, x = 0, y = 0, z = 0) => mesh(new SphereGeometry(r, 10, 8), signalMat, x, y, z)
+  /* --- geometry helpers ---------------------------------------------------------- */
+  const put = (mesh, x = 0, y = 0, z = 0) => { mesh.position.set(x, y, z); return mesh }
+  const box = (w, h, d, mat, x, y, z) => put(new Mesh(new BoxGeometry(w, h, d), mat), x, y, z)
+  const rbox = (w, h, d, r, mat, x, y, z) => put(new Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat), x, y, z)
+  const cyl = (rt, rb, h, mat, x, y, z, seg = 18) => put(new Mesh(new CylinderGeometry(rt, rb, h, seg), mat), x, y, z)
+  const ball = (r, mat, x, y, z) => put(new Mesh(new SphereGeometry(r, 14, 10), mat), x, y, z)
 
-  function wheel(x, y, radius = 3.3) {
-    const group = new Group()
-    const tyre = mesh(new CylinderGeometry(radius, radius, 2.8, 16), darkMat)
+  /* A wheel whose axle runs along local Z. Spokes on both faces make the spin
+     visible, which a plain cylinder never shows. */
+  function wheel(R, w, x, y, z) {
+    const g = new Group()
+    const tyre = new Mesh(new CylinderGeometry(R, R, w, 22), M.rubber)
     tyre.rotation.x = Math.PI / 2
-    const hub = mesh(new CylinderGeometry(radius * .42, radius * .42, 3, 12), trimMat)
+    const hub = new Mesh(new CylinderGeometry(R * .52, R * .52, w + .5, 16), M.charcoal)
     hub.rotation.x = Math.PI / 2
-    const spoke = box(1, radius * 1.2, .8, trimMat, 0, 0, 2)
-    group.add(tyre, hub, spoke)
-    group.position.set(x, y, 0)
-    return group
+    g.add(tyre, hub)
+    for (const face of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const spoke = box(R * 1.02, R * .17, .6, M.metal, 0, 0, face * (w / 2 + .35))
+        spoke.rotation.z = i * Math.PI / 3
+        g.add(spoke)
+      }
+    }
+    // tread lugs, so the tyre edge reads as rolling from the side
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2
+      const lug = box(R * .26, R * .14, w * 1.04, M.rubber, Math.cos(a) * R, Math.sin(a) * R, 0)
+      lug.rotation.z = a
+      g.add(lug)
+    }
+    return put(g, x, y, z)
   }
 
-  function build(kind) {
-    const group = new Group()
-    const body = bodyMats[{ quad: 0, jackal: 1, husky: 2, spot: 3 }[kind]].mat
-    const parts = { rotors: [], wheels: [], legs: [] }
-
-    if (kind === 'quad') {
-      group.add(rounded(18, 9, 9, 2.5, body))
-      group.add(rounded(11, 6, 3, 1.2, darkMat, 0, 0, 5))
-      group.add(dot(1.6, 0, 0, 7))
-      for (const x of [-10, 10]) group.add(box(2, 2, 15, darkMat, x, -6, 0))
-      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const arm = box(12, 1.8, 1.8, darkMat, sx * 6, sy * 5)
-        arm.rotation.z = Math.atan2(sy * 5, sx * 6)
-        group.add(arm)
-        const rotor = new Group()
-        rotor.position.set(sx * 11, sy * 9, 2)
-        const disc = mesh(new CylinderGeometry(4.6, 4.6, .9, 18), darkMat)
-        disc.rotation.x = Math.PI / 2
-        const blurMat = new MeshBasicMaterial({ color: signalMat.color, transparent: true, opacity: .32, side: DoubleSide, depthWrite: false })
-        const blur = mesh(new RingGeometry(2.6, 4.7, 22), blurMat, 0, 0, 1)
-        rotor.add(disc, blur)
-        group.add(rotor)
-        parts.rotors.push(rotor)
-      }
-    } else if (kind === 'jackal') {
-      group.add(rounded(24, 12, 10, 2.6, body))
-      group.add(rounded(9, 4, 3, 1.2, darkMat, 0, -5, 5))
-      group.add(dot(1.8, 0, -5, 7))
-      const lidar = mesh(new CylinderGeometry(2.6, 2.6, 2.4, 16), darkMat, 0, 8, 0)
-      group.add(lidar, dot(1.4, 0, 9.5, 0))
-      group.add(box(2, 5, 2, trimMat, -8, 8, -2))
-      for (const [x, y] of [[-10, -6], [10, -6], [-10, 6], [10, 6]]) {
-        const w = wheel(x, y, 3.2)
-        group.add(w)
-        parts.wheels.push(w)
-      }
-    } else if (kind === 'husky') {
-      group.add(rounded(28, 13, 11, 2.8, body))
-      group.add(rounded(11, 4, 4, 1.4, darkMat, 0, -5.5, 5.5))
-      group.add(dot(2, 0, -5.5, 8))
-      group.add(box(20, 2, 2, trimMat, 0, 9, -3))
-      group.add(box(2, 7, 2, trimMat, -10, 6, -3))
-      group.add(box(2, 7, 2, trimMat, 10, 6, -3))
-      const lidar = mesh(new CylinderGeometry(2.9, 2.9, 2.6, 16), darkMat, 0, 9, 0)
-      group.add(lidar, dot(1.5, 0, 10.6, 0))
-      for (const x of [-11, 0, 11]) for (const y of [-7, 7]) {
-        const w = wheel(x, y, 3.4)
-        group.add(w)
-        parts.wheels.push(w)
-      }
-    } else {
-      group.add(rounded(20, 10, 10, 2.6, body))
-      group.add(rounded(7, 8, 8, 2, body, 13, 1, 0))
-      group.add(dot(1.7, 15.5, 2, 4))
-      for (const x of [-8, 8]) for (const y of [-6, 6]) {
-        const leg = new Group()
-        leg.position.set(x, y, 0)
-        leg.add(rounded(3, 8, 3, 1, darkMat, 0, -3))
-        leg.add(rounded(2.6, 7, 2.6, 1, trimMat, 0, -8))
-        group.add(leg)
-        parts.legs.push(leg)
-      }
-      group.add(box(8, 2, 3, darkMat, -2, 6, 0))
+  /* A mecanum wheel. Rollers sit at 45 degrees to the axle, mirrored on
+     opposite corners, which is what lets the base strafe. */
+  function mecanum(R, w, x, y, z, hand) {
+    const g = new Group()
+    const hub = new Mesh(new CylinderGeometry(R * .62, R * .62, w * .9, 14), M.charcoal)
+    hub.rotation.x = Math.PI / 2
+    g.add(hub)
+    for (const face of [-1, 1]) g.add(put(new Mesh(new CylinderGeometry(R * .8, R * .8, .8, 16), M.black), 0, 0, face * w / 2))
+    g.children.slice(1).forEach((m) => { m.rotation.x = Math.PI / 2 })
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2
+      const holder = new Group()
+      holder.position.set(Math.cos(a) * R * .78, Math.sin(a) * R * .78, 0)
+      holder.rotation.z = a
+      const roller = new Mesh(new CylinderGeometry(R * .24, R * .24, w * 1.15, 8), M.metal)
+      roller.rotation.x = Math.PI / 2 + hand * Math.PI / 4
+      holder.add(roller)
+      g.add(holder)
     }
-
-    const shadow = mesh(new CircleGeometry(KINDS[['quad', 'jackal', 'husky', 'spot'].indexOf(kind)].r * .78, 24), shadowMat, 0, 0, -4)
-    group.add(shadow)
-    scene.add(group)
-    return { group, parts }
+    return put(g, x, y, z)
   }
 
-  const robots = [0, 1, 2, 3, 0, 1].map((kind, i) => {
-    const side = i % 2 ? 'right' : 'left'
-    const band = metrics.bands[side]
-    return {
-      kind,
-      side,
-      model: build(KINDS[kind].shape),
-      x: band.min + Math.random() * (band.max - band.min),
-      y: metrics.top + (Math.floor(i / 2) + 1) * (metrics.bottom - metrics.top) / 4 + (Math.random() - .5) * 24,
-      heading: Math.random() * TAU,
-      speed: KINDS[kind].speed * (.75 + Math.random() * .4),
-      vx: (Math.random() - .5) * KINDS[kind].speed,
-      vy: (Math.random() - .5) * KINDS[kind].speed,
-      slow: 0,
-      lastHit: 0,
+  /* --- the five models. Local frame: +X forward, +Y up, +Z to the right. ---- */
+  function buildHusky(body, parts) {
+    for (const x of [-27, 27]) for (const z of [-29, 29]) {
+      const wh = wheel(16.5, 11, x, 16.5, z)
+      body.add(wh)
+      parts.wheels.push(wh)
     }
+    body.add(box(70, 6, 36, M.black, 0, 11, 0))
+    body.add(rbox(82, 20, 42, 4, M.yellow, 0, 23, 0))
+    body.add(box(82.6, 4, 42.6, M.black, 0, 27, 0))
+    for (const x of [-44, 44]) body.add(rbox(7, 14, 54, 2, M.black, x, 18, 0))
+    body.add(box(72, 3, 38, M.charcoal, 0, 34.5, 0))
+    for (const z of [-15, 15]) body.add(box(70, 3, 3, M.black, 0, 37.5, z))
+    body.add(cyl(4.6, 5.2, 5, M.black, 24, 39, 0))
+    body.add(cyl(6, 6, 6, M.charcoal, 24, 44, 0))
+    body.add(cyl(6.1, 6.1, 1.2, M.lime, 24, 44.5, 0))
+    body.add(cyl(2.4, 2.4, 2.4, M.red, -32, 38, 14))
+    for (const z of [-17, 17]) body.add(box(1, 3, 6, M.lime, 47.6, 20, z))
+  }
+
+  function buildJackal(body, parts) {
+    for (const x of [-18, 18]) for (const z of [-23, 23]) {
+      const wh = wheel(11.5, 9, x, 11.5, z)
+      body.add(wh)
+      parts.wheels.push(wh)
+    }
+    body.add(rbox(54, 15, 34, 4, M.black, 0, 15, 0))
+    body.add(rbox(48, 6, 30, 3, M.yellow, 0, 25, 0))
+    for (const z of [-23, 23]) body.add(rbox(50, 3, 10, 1.5, M.black, 0, 24.5, z))
+    body.add(box(4, 9, 24, M.charcoal, 28, 14, 0))
+    for (const z of [-6, 6]) {
+      const lens = cyl(1.8, 1.8, 2, M.glass, 30.2, 15, z, 12)
+      lens.rotation.z = Math.PI / 2
+      body.add(lens)
+    }
+    for (const z of [-12, 12]) body.add(box(1, 2.4, 4, M.lime, 30, 19.5, z))
+    body.add(box(3, 12, 3, M.black, 4, 34, 0))
+    body.add(cyl(4.6, 4.6, 4.6, M.charcoal, 4, 42, 0))
+    body.add(cyl(4.7, 4.7, 1, M.lime, 4, 42.5, 0))
+  }
+
+  function buildSpot(body, parts) {
+    body.add(rbox(64, 15, 24, 5, M.yellow, 0, 50, 0))
+    body.add(box(58, 5, 24.4, M.charcoal, 0, 44.5, 0))
+    body.add(box(38, 2.5, 8, M.black, -2, 58.5, 0))
+    const face = rbox(12, 13, 23, 3, M.black, 35, 49, 0)
+    face.rotation.z = -.18
+    body.add(face, rbox(10, 12, 22, 3, M.black, -34, 49, 0))
+    for (const z of [-5, 5]) {
+      const lens = cyl(1.9, 1.9, 2, M.glass, 41.5, 49, z, 12)
+      lens.rotation.z = Math.PI / 2
+      body.add(lens)
+    }
+    const { hips } = KINDS.spot
+    for (const [hx, hz] of hips) {
+      const hip = new Group()
+      hip.position.set(hx, 44, hz)
+      const abd = new Group()
+      const thigh = new Group()
+      thigh.add(ball(5.2, M.charcoal, 0, 0, 0))
+      thigh.add(rbox(7, 30, 8, 2.5, M.yellow, 0, -13, 0))
+      const knee = new Group()
+      knee.position.y = -26
+      knee.add(ball(3.4, M.black, 0, 0, 0))
+      knee.add(rbox(4.6, 28, 5, 2, M.black, 0, -14, 0))
+      knee.add(ball(3.3, M.rubber, 0, -28, 0))
+      thigh.add(knee)
+      abd.add(thigh)
+      hip.add(abd)
+      body.add(hip)
+      parts.legs.push({ abd, thigh, knee })
+    }
+  }
+
+  function buildRoboMaster(body, parts) {
+    for (const [x, z, hand] of [[15, -17, 1], [15, 17, -1], [-15, -17, -1], [-15, 17, 1]]) {
+      const wh = mecanum(8.5, 7, x, 8.5, z, hand)
+      body.add(wh)
+      parts.wheels.push(wh)
+    }
+    body.add(rbox(40, 9, 24, 2.5, M.charcoal, 0, 13, 0))
+    body.add(rbox(34, 3, 22, 1.5, M.black, 0, 19, 0))
+    body.add(box(1, 3, 10, M.lime, 20.4, 13, 0), box(1, 3, 10, M.lime, -20.4, 13, 0))
+    for (const z of [-12.3, 12.3]) body.add(box(10, 3, 1, M.lime, 0, 13, z))
+    body.add(box(12, 1.6, 9, M.pcb, -7, 21.5, 0))
+    body.add(cyl(1.4, 1.4, 8, M.black, -7, 26, 0, 8))
+    body.add(cyl(5, 5, 4, M.black, -7, 31, 0))
+    body.add(cyl(4, 4, 2, M.charcoal, -7, 34, 0))
+    body.add(cyl(3, 3, 4, M.charcoal, 9, 22.5, 0))
+    const upper = box(3, 15, 3, M.black, 9, 31, 0)
+    upper.rotation.z = -.25
+    const fore = box(14, 2.6, 2.6, M.black, 16, 37.5, 0)
+    fore.rotation.z = -.3
+    body.add(upper, fore)
+    for (const z of [-2.2, 2.2]) body.add(box(5, 2, 1.2, M.charcoal, 23.5, 34.5, z))
+  }
+
+  function buildQuad(body, parts) {
+    body.add(rbox(22, 8, 16, 3, M.white, 0, 0, 0))
+    body.add(rbox(14, 3, 10, 1.5, M.charcoal, -1, 5, 0))
+    for (const [sx, sz] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
+      const arm = box(26, 2.6, 3.2, M.charcoal, sx * 9.5, 1, sz * 9.5)
+      arm.rotation.y = Math.atan2(-sz, sx)
+      body.add(arm)
+      body.add(cyl(3.2, 3.2, 5, M.black, sx * 19, 2.6, sz * 19, 12))
+      body.add(ball(1.3, sx > 0 ? M.lime : M.red, sx * 19, -.6, sz * 19))
+      const prop = new Group()
+      prop.position.set(sx * 19, 5.6, sz * 19)
+      prop.add(box(23, .7, 2.6, M.black, 0, 0, 0))
+      const disc = new Mesh(new CircleGeometry(12, 24), M.blur)
+      disc.rotation.x = -Math.PI / 2
+      prop.add(disc)
+      body.add(prop)
+      parts.props.push(prop)
+    }
+    for (const z of [-7, 7]) {
+      body.add(box(1.6, 7, 1.6, M.charcoal, 5, -6, z), box(1.6, 7, 1.6, M.charcoal, -5, -6, z))
+      body.add(box(20, 1.6, 1.6, M.charcoal, 0, -9.6, z))
+    }
+    body.add(ball(3.2, M.charcoal, 8, -5, 0))
+    const lens = cyl(1.6, 1.6, 1.4, M.glass, 11, -5, 0, 10)
+    lens.rotation.z = Math.PI / 2
+    body.add(lens)
+  }
+
+  const BUILD = { husky: buildHusky, jackal: buildJackal, spot: buildSpot, robomaster: buildRoboMaster, quad: buildQuad }
+
+  /* Soft contact shadow, a radial gradient on a quad. */
+  const blobTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d')
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(0,0,0,1)')
+    grad.addColorStop(.55, 'rgba(0,0,0,.55)')
+    grad.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+    return new CanvasTexture(c)
+  })()
+  const blobGeo = new PlaneGeometry(1, 1)
+  blobGeo.rotateX(-Math.PI / 2)
+  const pickable = []
+
+  function buildModel(r) {
+    const root = new Group()
+    const lean = new Group()
+    const body = new Group()
+    body.rotation.order = 'YZX'
+    const parts = { wheels: [], legs: [], props: [] }
+    BUILD[r.kind](body, parts)
+    body.traverse((m) => {
+      if (!m.isMesh) return
+      m.castShadow = m.material !== M.blur
+      m.userData.robot = r
+      pickable.push(m)
+    })
+    lean.add(body)
+    root.add(lean)
+    const blob = new Mesh(blobGeo, new MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .3 }))
+    blob.position.y = .3
+    scene.add(root, blob)
+    return { root, lean, body, parts, blob }
+  }
+
+  /* --- tyre tracks and footprints, faded in a tiny shader ------------------------ */
+  const TRACKS = 1600
+  const trackGeo = new PlaneGeometry(1, 1)
+  trackGeo.rotateX(-Math.PI / 2)
+  const births = new Float32Array(TRACKS).fill(-1e6)
+  const birthAttr = new InstancedBufferAttribute(births, 1)
+  birthAttr.setUsage(DynamicDrawUsage)
+  trackGeo.setAttribute('aBirth', birthAttr)
+  const trackMat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uLife: { value: TRACK_LIFE }, uColor: { value: new Color() }, uAlpha: { value: .16 } },
+    vertexShader: `
+      attribute float aBirth;
+      uniform float uTime, uLife;
+      varying float vA;
+      void main() {
+        vA = clamp(1.0 - (uTime - aBirth) / uLife, 0.0, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      varying float vA;
+      void main() {
+        gl_FragColor = vec4(uColor, uAlpha * vA * vA);
+        #include <colorspace_fragment>
+      }`,
   })
-
-  function place(robot) {
-    robot.model.group.position.set(robot.x - metrics.vw / 2, metrics.vh / 2 - robot.y, 0)
-    robot.model.group.rotation.z = robot.heading
-  }
-
-  const effects = []
-  let dragged = null
-  let suppressClick = false
-  let pointer = { x: 0, y: 0, vx: 0, vy: 0 }
-  let raf = 0
-  let running = false
-  let last = 0
+  const tracks = new InstancedMesh(trackGeo, trackMat, TRACKS)
+  tracks.instanceMatrix.setUsage(DynamicDrawUsage)
+  tracks.frustumCulled = false
+  scene.add(tracks)
+  let trackHead = 0
+  const tm = new Matrix4()
+  const tq = new Quaternion()
+  const tv = new Vector3()
+  const ts = new Vector3()
+  const UP = new Vector3(0, 1, 0)
   let clock = 0
 
-  function spawnEffect(x, y) {
-    const mat = new MeshBasicMaterial({ color: signalMat.color, transparent: true, opacity: 1, side: DoubleSide, depthWrite: false })
-    const ring = mesh(new RingGeometry(4, 5.4, 24), mat, x - metrics.vw / 2, metrics.vh / 2 - y, 10)
-    scene.add(ring)
-    const sparks = Array.from({ length: 5 }, () => {
-      const angle = Math.random() * TAU
-      const speed = .5 + Math.random() * .9
-      const spark = mesh(new SphereGeometry(1.4, 6, 5), signalMat, ring.position.x, ring.position.y, 11)
-      scene.add(spark)
-      return { mesh: spark, vx: Math.cos(angle) * speed, vy: -Math.sin(angle) * speed }
-    })
-    effects.push({ ring, mat, sparks, t: 0 })
+  function mark(x, y, h, len, width) {
+    tq.setFromAxisAngle(UP, -h)
+    tm.compose(tv.set(x, .25, y), tq, ts.set(len, 1, width))
+    tracks.setMatrixAt(trackHead, tm)
+    births[trackHead] = clock
+    trackHead = (trackHead + 1) % TRACKS
+    tracks.instanceMatrix.needsUpdate = true
+    birthAttr.needsUpdate = true
   }
 
-  function step(dt) {
-    clock += dt
-    for (const robot of robots) {
-      if (robot === dragged) continue
-      const kind = KINDS[robot.kind]
-      robot.slow = Math.max(0, robot.slow - dt * .02)
-      if (kind.holonomic) {
-        robot.vx += (Math.random() - .5) * .022 * dt
-        robot.vy += (Math.random() - .5) * .022 * dt
-        const magnitude = Math.hypot(robot.vx, robot.vy)
-        if (magnitude > kind.speed) { robot.vx *= kind.speed / magnitude; robot.vy *= kind.speed / magnitude }
-        robot.x += robot.vx * dt
-        robot.y += robot.vy * dt
-        robot.heading = Math.atan2(-robot.vy, robot.vx)
-      } else {
-        robot.heading += (Math.random() - .5) * kind.turn * dt
-        robot.speed += (Math.random() - .5) * .012 * dt
-        robot.speed = clamp(robot.speed, kind.speed * .6, kind.speed * 1.25)
-        const forward = robot.speed * (1 - robot.slow) * dt
-        robot.x += Math.cos(robot.heading) * forward
-        robot.y -= Math.sin(robot.heading) * forward
-      }
-
-      const band = metrics.bands[robot.side]
-      if (robot.x < band.min) {
-        robot.x = band.min
-        if (kind.holonomic) robot.vx = Math.abs(robot.vx)
-        else { robot.heading = Math.PI - robot.heading; robot.slow = .5 }
-      }
-      if (robot.x > band.max) {
-        robot.x = band.max
-        if (kind.holonomic) robot.vx = -Math.abs(robot.vx)
-        else { robot.heading = Math.PI - robot.heading; robot.slow = .5 }
-      }
-      if (robot.y < metrics.top) {
-        robot.y = metrics.top
-        if (kind.holonomic) robot.vy = Math.abs(robot.vy)
-        else { robot.heading = -robot.heading; robot.slow = .5 }
-      }
-      if (robot.y > metrics.bottom) {
-        robot.y = metrics.bottom
-        if (kind.holonomic) robot.vy = -Math.abs(robot.vy)
-        else { robot.heading = -robot.heading; robot.slow = .5 }
-      }
-    }
-
-    for (let i = 0; i < robots.length; i++) {
-      for (let j = i + 1; j < robots.length; j++) collide(robots[i], robots[j])
-    }
-
-    for (let i = effects.length - 1; i >= 0; i--) {
-      const effect = effects[i]
-      effect.t += dt
-      effect.ring.scale.setScalar(1 + effect.t * .85)
-      effect.mat.opacity = Math.max(0, 1 - effect.t / 26)
-      effect.sparks.forEach((spark) => {
-        spark.mesh.position.x += spark.vx * dt
-        spark.mesh.position.y += spark.vy * dt
+  function leaveTracks(r, dt) {
+    if (r.held || r.z > .5 || r.spec.drive === 'air') return
+    if (r.spec.drive === 'legs') {
+      const now = feet(r)
+      const c = Math.cos(r.h)
+      const s = Math.sin(r.h)
+      now.forEach(([f, l, lift], i) => {
+        if (r.lifts && r.lifts[i] > 0 && lift === 0) {
+          const [hx, hz] = r.spec.hips[i]
+          mark(r.x + (hx + f) * c - (hz + l) * s, r.y + (hx + f) * s + (hz + l) * c, r.h, 7, 6)
+        }
       })
-      if (effect.t >= 26) {
-        effect.sparks.forEach((s) => { scene.remove(s.mesh); s.mesh.geometry.dispose() })
-        scene.remove(effect.ring)
-        effect.ring.geometry.dispose()
-        effect.mat.dispose()
-        effects.splice(i, 1)
-      }
+      r.lifts = now.map((p) => p[2])
+      return
     }
-
-    robots.forEach((robot) => {
-      const parts = robot.model.parts
-      const shape = KINDS[robot.kind].shape
-      if (shape === 'quad') parts.rotors.forEach((rotor, j) => { rotor.rotation.z += (j % 2 ? 1 : -1) * .48 * dt })
-      if (shape === 'spot') parts.legs.forEach((leg, j) => { leg.rotation.z = Math.sin(clock * 6 + j * 1.7 + robot.x * .01) * .14 })
-      parts.wheels.forEach((wheel) => { wheel.rotation.z -= robot.speed * (1 - robot.slow) * dt * .12 })
-    })
-    robots.forEach(place)
+    const half = r.spec.drive === 'skid' ? r.spec.track / 2 + 6 : 17
+    r.trail = (r.trail || 0) + (Math.abs(r.vf) + Math.abs(r.vl) + Math.abs(r.w) * half) * dt
+    if (r.trail < 8) return
+    r.trail = 0
+    const width = r.kind === 'husky' ? 9 : 6
+    const c = Math.cos(r.h)
+    const s = Math.sin(r.h)
+    for (const side of [-1, 1]) mark(r.x - side * half * s, r.y + side * half * c, r.h, 7, width)
   }
 
-  function worldVelocity(robot) {
-    if (robot === dragged) return { x: pointer.vx * .12, y: -pointer.vy * .12 }
-    if (KINDS[robot.kind].holonomic) return { x: robot.vx, y: -robot.vy }
-    return { x: Math.cos(robot.heading) * robot.speed * (1 - robot.slow),
-             y: Math.sin(robot.heading) * robot.speed * (1 - robot.slow) }
+  /* --- bump rings ------------------------------------------------------------------ */
+  const rings = Array.from({ length: 8 }, () => {
+    const m = new Mesh(new RingGeometry(.8, 1, 32), new MeshBasicMaterial({ color: 0xc6ec4a, transparent: true, opacity: 0, depthWrite: false }))
+    m.rotation.x = -Math.PI / 2
+    m.visible = false
+    scene.add(m)
+    return { m, t: 1 }
+  })
+  let ringHead = 0
+  function bump(x, y, strength) {
+    const ring = rings[ringHead++ % rings.length]
+    ring.m.position.set(x, 1, y)
+    ring.t = 0
+    ring.k = clamp(strength / 300, .5, 1.6)
+    ring.m.visible = true
   }
 
-  function bounce(robot, nx, ny) {
-    if (robot === dragged) return
-    if (KINDS[robot.kind].holonomic) {
-      const into = robot.vx * nx - robot.vy * ny
-      if (into > 0) { robot.vx -= 2 * into * nx; robot.vy += 2 * into * ny }
+  /* --- the fleet ------------------------------------------------------------------- */
+  const narrow = floor.clientWidth < 560
+  const order = narrow ? ['robomaster', 'spot', 'quad'] : ['husky', 'robomaster', 'spot', 'quad', 'jackal']
+  let floorBox = null
+  const robots = order.map((kind) => makeRobot(kind, 0, 0, Math.random() * 6.28))
+  const models = new Map(robots.map((r) => [r, buildModel(r)]))
+
+  /* --- view: one set of numbers for the CSS tilt and the camera --------------------- */
+  const mA = new Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1)
+  const mT = new Matrix4()
+  const mRz = new Matrix4()
+  const mRx = new Matrix4()
+  const mB = new Matrix4()
+  const mV = new Matrix4()
+
+  function applyCamera(v, W, H) {
+    const ct = Math.cos(v.th)
+    const st = Math.sin(v.th)
+    const cp = Math.cos(v.phi)
+    const sp = Math.sin(v.phi)
+    mT.makeTranslation(-v.rx, -v.ry, 0)
+    mRz.set(cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+    mRx.set(1, 0, 0, 0, 0, ct, -st, 0, 0, st, ct, 0, 0, 0, 0, 1)
+    mB.set(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, -v.P, 0, 0, 0, 1)
+    mV.copy(mB).multiply(mRx).multiply(mRz).multiply(mT).multiply(mA).invert()
+    mV.decompose(camera.position, camera.quaternion, camera.scale)
+    const fw = 2 * Math.max(v.cx, W - v.cx)
+    const fh = 2 * Math.max(v.cy, H - v.cy)
+    camera.fov = 2 * Math.atan(fh / 2 / v.P) * 180 / Math.PI
+    camera.aspect = fw / fh
+    camera.far = v.P * 10
+    camera.setViewOffset(fw, fh, fw / 2 - v.cx, fh / 2 - v.cy, W, H)
+  }
+  const cssOf = (v) => `translate(${v.cx}px, ${v.cy}px) perspective(${v.P}px) rotateX(${v.th}rad) rotateZ(${v.phi}rad) translate(${-v.rx}px, ${-v.ry}px)`
+
+  /* --- canvas placement -------------------------------------------------------------
+     'yard' puts a small canvas over the floor in document flow, so it scrolls
+     with the page natively. 'screen' is fixed and full window, for drive mode
+     and for robots driving home afterwards. */
+  let mode = 'yard'
+  let box0 = { L: 0, T: 0, W: 1, H: 1 }
+
+  function pageRect(el) {
+    const b = el.getBoundingClientRect()
+    return { x: b.left + scrollX, y: b.top + scrollY, w: b.width, h: b.height }
+  }
+
+  function layout() {
+    const dpr = Math.min(devicePixelRatio || 1, mode === 'screen' ? 1.75 : 2)
+    if (!driving) {
+      const f = pageRect(floor)
+      floorBox = { x0: f.x + 10, y0: f.y + 10, x1: f.x + f.w - 10, y1: f.y + f.h - 10 }
+    }
+    if (mode === 'screen') {
+      box0 = { L: 0, T: 0, W: html.clientWidth, H: innerHeight }
+      Object.assign(canvas.style, { left: '', top: '', width: '', height: '' })
     } else {
-      const fx = Math.cos(robot.heading)
-      const fy = Math.sin(robot.heading)
-      const into = fx * nx + fy * ny
-      if (into > 0) {
-        robot.heading = Math.atan2(fy - 2 * into * ny, fx - 2 * into * nx)
-        robot.speed *= .6
-        robot.slow = .8
-      }
+      const f = pageRect(floor)
+      box0 = { L: f.x - MARGIN.x, T: f.y - MARGIN.top, W: f.w + MARGIN.x * 2, H: f.h + MARGIN.top + MARGIN.bottom }
+      Object.assign(canvas.style, { left: `${box0.L}px`, top: `${box0.T}px`, width: `${box0.W}px`, height: `${box0.H}px` })
+    }
+    renderer.setPixelRatio(dpr)
+    renderer.setSize(box0.W, box0.H, false)
+  }
+
+  function setMode(next) {
+    if (mode === next) return
+    mode = next
+    canvas.classList.toggle('is-screen', mode === 'screen')
+    layout()
+  }
+
+  function flatView() {
+    const { W, H } = box0
+    if (mode === 'screen') return { cx: W / 2, cy: H / 2, P: P_FLAT, th: 0, phi: 0, rx: W / 2, ry: scrollY + H / 2 }
+    return { cx: W / 2, cy: H / 2, P: P_FLAT, th: 0, phi: 0, rx: box0.L + W / 2, ry: box0.T + H / 2 }
+  }
+
+  /* --- drive mode state -------------------------------------------------------------- */
+  let driving = false
+  let driven = null
+  let chase = false
+  let trans = null
+  let lean = LEAN
+  let view = null
+  const cam = { x: 0, y: 0, yaw: 0, down: 0 }
+  const keys = { up: 0, down: 0, left: 0, right: 0, brake: 0 }
+  let steer = null
+  let autopilot = null
+  let worldBox = { x0: 0, y0: 0, x1: 1, y1: 1 }
+  let zones = []
+  let stops = []
+  let zone = null
+
+  const DRIVE_TH = reduced ? 0 : (innerWidth < 700 ? .62 : .8)
+  // with reduced motion the page never tilts, so the models keep their lean
+  const DRIVE_LEAN = DRIVE_TH ? 0 : LEAN
+  function driveP() { return clamp(box0.H * 1.15, 760, 1300) }
+  function driveView() {
+    const { W, H } = box0
+    return {
+      // heading down the page, the robot rides higher so more of what is ahead shows
+      cx: W / 2, cy: H * (chase ? .7 : .64 - .2 * cam.down), P: driveP(), th: DRIVE_TH,
+      phi: chase ? -Math.PI / 2 - cam.yaw : 0, rx: cam.x, ry: cam.y,
     }
   }
 
-  function collide(a, b) {
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const dist = Math.hypot(dx, dy) || .01
-    const sum = KINDS[a.kind].r + KINDS[b.kind].r
-    if (dist >= sum) return
-    const nx = dx / dist
-    const ny = -dy / dist
-    const push = (sum - dist) / 2
-    if (a !== dragged) { a.x -= nx * push; a.y += ny * push }
-    if (b !== dragged) { b.x += nx * push; b.y -= ny * push }
-
-    const va = worldVelocity(a)
-    const vb = worldVelocity(b)
-    if ((vb.x - va.x) * nx + (vb.y - va.y) * ny < 0) {
-      bounce(a, nx, ny)
-      bounce(b, -nx, -ny)
+  function measureWorld() {
+    const prev = world.style.transform
+    world.style.transform = 'none'
+    const base = world.getBoundingClientRect()
+    const at = (el) => {
+      const b = el.getBoundingClientRect()
+      return { x0: b.left - base.left, y0: b.top - base.top, x1: b.right - base.left, y1: b.bottom - base.top }
     }
+    worldBox = { x0: 0, y0: 0, x1: base.width, y1: base.height }
+    zones = [...world.querySelectorAll(ZONES)].map((el) => ({ el, ...at(el), ...describe(el) })).filter((z) => z.act)
+    stops = STOPS.map(([id, label]) => {
+      const el = document.getElementById(id)
+      if (!el) return null
+      const b = at(el)
+      return { id, label, top: b.y0, x: base.width / 2, y: id === 'top' ? (floorBox.y0 + floorBox.y1) / 2 : b.y0 + 150 }
+    }).filter(Boolean)
+    world.style.transform = prev
+  }
 
+  /* What driving onto an element does, and what the prompt says. */
+  function describe(el) {
+    const title = (el.querySelector('.card-title, b, h3') || el).childNodes[0]?.textContent?.trim() || el.textContent.trim()
+    let short = title.split(':')[0]
+    if (short.length > 44) short = `${short.slice(0, 42).replace(/\s+\S*$/, '')}...`
+    if (el.dataset.open) return { act: () => el.click(), label: `Open ${short}` }
+    const a = el.matches('a[href]') ? el : el.querySelector('a.btn[href]')
+    if (!a) return {}
+    const href = a.getAttribute('href')
+    if (href.startsWith('#')) {
+      const id = href.slice(1)
+      const name = STOPS.find(([s]) => s === id)?.[1] || short
+      return { act: () => { autopilot = stops.find((s) => s.id === id) || null }, label: `Drive to ${name}` }
+    }
+    if (href.startsWith('mailto:')) return { act: () => { location.href = a.href }, label: 'Write an email' }
+    return { act: () => window.open(a.href, '_blank', 'noopener'), label: `Open ${short}` }
+  }
+
+  /* --- HUD ------------------------------------------------------------------------------ */
+  hud.innerHTML = `
+    <div class="hud-who">
+      <p class="mono">Driving</p>
+      <p class="hud-name" data-name></p>
+      <p class="hud-note" data-note></p>
+      <p class="hud-where mono" data-where></p>
+    </div>
+    <button class="hud-exit" type="button" data-exit>Park <kbd>Esc</kbd></button>
+    <nav class="hud-map" aria-label="Drive to a section">
+      <span class="hud-rail" aria-hidden="true"><i data-dot></i></span>
+      <ol data-stops></ol>
+    </nav>
+    <p class="hud-prompt-wrap" aria-live="polite"><button class="hud-prompt" type="button" data-prompt hidden><kbd>Enter</kbd><span data-label></span></button></p>
+    <p class="hud-keys">
+      <span class="hud-fine"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive. Hold the mouse to steer.
+      <kbd>Space</kbd> brakes. <kbd>C</kbd> <span data-cam>chase camera</span>.</span>
+      <span class="hud-coarse">Hold anywhere to steer toward your finger.</span>
+    </p>`
+  const H$ = (sel) => hud.querySelector(sel)
+  H$('[data-exit]').addEventListener('click', () => exitDrive())
+  H$('[data-prompt]').addEventListener('click', () => zone?.act())
+
+  function buildStops() {
+    const list = H$('[data-stops]')
+    list.innerHTML = ''
+    for (const s of stops) {
+      const li = document.createElement('li')
+      li.style.top = `${s.top / worldBox.y1 * 100}%`
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.textContent = s.label
+      // a pointer click hands focus back to the page, so Enter opens what the robot is on
+      b.addEventListener('click', (e) => { autopilot = s; if (e.detail) b.blur() })
+      li.append(b)
+      list.append(li)
+    }
+  }
+
+  function updateHud() {
+    if (!driven) return
+    const where = [...stops].reverse().find((s) => s.top <= driven.y + 1)
+    H$('[data-where]').textContent = where ? `Now in ${where.label}` : ''
+    H$('[data-dot]').style.top = `${clamp(driven.y / worldBox.y1, 0, 1) * 100}%`
+    H$('[data-cam]').textContent = chase ? 'map camera' : 'chase camera'
+  }
+
+  function setZone(next) {
+    if (next === zone) return
+    zone?.el.classList.remove('is-drive-target')
+    zone = next
+    zone?.el.classList.add('is-drive-target')
+    const prompt = H$('[data-prompt]')
+    prompt.hidden = !zone
+    if (zone) H$('[data-label]').textContent = zone.label
+  }
+
+  /* --- entering and leaving ------------------------------------------------------------- */
+  function enterDrive(r) {
+    if (driving || trans || !r) return
+    const y0 = scrollY
+    driving = true
+    driven = r
+    r.ai = null
+    r.home = null
+    r.held = null
+    document.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-in'))
+    document.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = 'eager' })
+    document.activeElement?.blur?.()
+    tip.hidden = true
+    html.style.cursor = ''
+
+    setMode('screen')
+    const from = { cx: box0.W / 2, cy: box0.H / 2, P: P_FLAT, th: 0, phi: 0, rx: box0.W / 2, ry: y0 + box0.H / 2 }
+    world.style.transform = cssOf(from)
+    html.style.scrollBehavior = 'auto'
+    html.classList.add('is-driving')
+    measureWorld()
+    buildStops()
+    cam.x = r.x
+    cam.y = r.y
+    cam.yaw = r.h
+    cam.down = 0
+    chase = false
+    view = from
+    trans = { from, t: 0, dur: reduced ? 0 : .95, leanFrom: LEAN, leanTo: DRIVE_LEAN }
+    H$('[data-name]').textContent = r.spec.name
+    H$('[data-note]').textContent = r.spec.note
+    hud.hidden = false
+    updateHud()
+    wake()
+  }
+
+  function exitDrive() {
+    if (!driving || trans) return
+    const { W, H } = box0
+    const ry = clamp(cam.y, H / 2, Math.max(H / 2, worldBox.y1 - H / 2))
+    const to = { cx: W / 2, cy: H / 2, P: P_FLAT, th: 0, phi: view.phi - wrap(view.phi), rx: W / 2, ry }
+    setZone(null)
+    steer = null
+    autopilot = null
+    Object.keys(keys).forEach((k) => { keys[k] = 0 })
+    trans = {
+      from: { ...view }, to, t: 0, dur: reduced ? 0 : .8, leanFrom: DRIVE_LEAN, leanTo: LEAN,
+      done() {
+        html.classList.remove('is-driving')
+        world.style.transform = ''
+        scrollTo({ top: ry - H / 2, behavior: 'instant' })
+        html.style.scrollBehavior = ''
+        hud.hidden = true
+        driving = false
+        // park, then drive home to the floor on its own
+        driven.home = homeSpot(driven)
+        driven = null
+        layout()
+      },
+    }
+  }
+
+  function homeSpot(r) {
+    const m = r.spec.r + 10
+    return {
+      x: floorBox.x0 + m + Math.random() * Math.max(1, floorBox.x1 - floorBox.x0 - 2 * m),
+      y: floorBox.y0 + m + Math.random() * Math.max(1, floorBox.y1 - floorBox.y0 - 2 * m),
+    }
+  }
+
+  /* --- input ------------------------------------------------------------------------------ */
+  const ray = new Raycaster()
+  const ndc = new Vector2()
+  const ground = new Plane(new Vector3(0, 1, 0), 0)
+  const hit = new Vector3()
+
+  function toNdc(clientX, clientY) {
+    const b = canvas.getBoundingClientRect()
+    ndc.set((clientX - b.left) / b.width * 2 - 1, -(clientY - b.top) / b.height * 2 + 1)
+    ray.setFromCamera(ndc, camera)
+    return b
+  }
+  function groundAt(clientX, clientY) {
+    toNdc(clientX, clientY)
+    return ray.ray.intersectPlane(ground, hit) ? { x: hit.x, y: hit.z } : null
+  }
+  function pick(clientX, clientY) {
+    const b = canvas.getBoundingClientRect()
+    if (clientX < b.left || clientX > b.right || clientY < b.top || clientY > b.bottom) return null
+    toNdc(clientX, clientY)
+    return ray.intersectObjects(pickable, false)[0]?.object.userData.robot || null
+  }
+
+  const tip = document.createElement('div')
+  tip.className = 'robot-tip'
+  tip.hidden = true
+  document.body.append(tip)
+
+  let grab = null
+  let lastTap = { r: null, t: 0 }
+
+  function onDown(e) {
+    if (driving) {
+      if (trans || e.target.closest('.drive-hud') || document.querySelector('dialog[open]')) return
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      e.preventDefault()
+      steer = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      return
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.target.closest('a, button, input, select, summary, dialog')) return
+    const r = pick(e.clientX, e.clientY)
+    if (!r) return
+    e.preventDefault()
     const now = performance.now()
-    if (now - a.lastHit > 420 && now - b.lastHit > 420) {
-      a.lastHit = b.lastHit = now
-      spawnEffect(a.x + dx / dist * KINDS[a.kind].r, a.y + dy / dist * KINDS[a.kind].r)
+    if (lastTap.r === r && now - lastTap.t < 400) {
+      lastTap = { r: null, t: 0 }
+      grab = null
+      r.held = null
+      enterDrive(r)
+      return
+    }
+    lastTap = { r, t: now }
+    grab = { r, x: e.clientX, y: e.clientY, lifted: false }
+    html.style.cursor = 'grabbing'
+  }
+
+  function onMove(e) {
+    if (driving) {
+      if (steer && e.pointerId === steer.id) { steer.x = e.clientX; steer.y = e.clientY }
+      return
+    }
+    if (grab) {
+      if (!grab.lifted && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return
+      grab.lifted = true
+      tip.hidden = true
+      const p = groundAt(e.clientX, e.clientY)
+      if (!p) return
+      const r = grab.r
+      const b = r.home ? worldBox : floorBox
+      r.ai = null
+      r.held = { x: clamp(p.x, b.x0, b.x1), y: clamp(p.y, b.y0, b.y1), z: r.alt + 34 }
+      wake()
+      return
+    }
+    if (e.pointerType !== 'mouse') return
+    const r = pick(e.clientX, e.clientY)
+    html.style.cursor = r ? 'grab' : ''
+    if (!r) { tip.hidden = true; return }
+    tip.innerHTML = `<b>${r.spec.name}</b><span>${r.spec.note}</span><em>Drag to throw. Double-click to drive.</em>`
+    tip.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - 280)}px, ${e.clientY + 18}px)`
+    tip.hidden = false
+  }
+
+  function onUp(e) {
+    if (steer && e.pointerId === steer.id) steer = null
+    if (!grab) return
+    grab.r.held = null
+    grab = null
+    html.style.cursor = ''
+  }
+
+  const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'brake' }
+  function onKey(e) {
+    if (!driving || trans || document.querySelector('dialog[open]')) return
+    const down = e.type === 'keydown'
+    const onHud = e.target.closest?.('.drive-hud button')
+    if (KEYMAP[e.code] && !(onHud && e.code === 'Space')) {
+      keys[KEYMAP[e.code]] = down ? 1 : 0
+      e.preventDefault()
+      return
+    }
+    if (!down) return
+    if (e.key === 'Escape') { e.preventDefault(); exitDrive() }
+    else if (e.key === 'Enter' && !onHud) { e.preventDefault(); zone?.act() }
+    else if (e.code === 'KeyC') { chase = !chase; cam.yaw = driven.h; updateHud() }
+  }
+
+  // a click on the tilted page while driving is a steering gesture, not a link
+  function swallow(e) {
+    if (driving && e.isTrusted && world.contains(e.target)) { e.preventDefault(); e.stopPropagation() }
+  }
+
+  function driveCommand(r) {
+    if (trans || document.querySelector('dialog[open]')) return { x: 0, y: 0, brake: true }
+    let x = keys.right - keys.left
+    let y = keys.down - keys.up
+    if (x || y) {
+      autopilot = null
+      const m = Math.hypot(x, y)
+      const c = Math.cos(-view.phi)
+      const s = Math.sin(-view.phi)
+      return { x: (x * c - y * s) / m, y: (x * s + y * c) / m, brake: !!keys.brake }
+    }
+    if (steer) {
+      autopilot = null
+      const p = groundAt(steer.x, steer.y)
+      if (p) return arrive(r, p.x, p.y, 1, 160)
+    }
+    if (autopilot) {
+      if (Math.hypot(autopilot.x - r.x, autopilot.y - r.y) < 30) autopilot = null
+      else return arrive(r, autopilot.x, autopilot.y, 1, 160)
+    }
+    return { x: 0, y: 0, brake: !!keys.brake }
+  }
+
+  /* --- simulation and drawing ------------------------------------------------------------ */
+  function update(dt) {
+    clock += dt
+    for (const r of robots) {
+      let cmd
+      let bounds = floorBox
+      if (r === driven) {
+        cmd = driveCommand(r)
+        bounds = worldBox
+      } else if (r.home) {
+        bounds = worldBox
+        if (r.held) cmd = { x: 0, y: 0 }
+        else {
+          cmd = arrive(r, r.home.x, r.home.y, .9, 120)
+          const inside = r.x > floorBox.x0 + r.spec.r && r.x < floorBox.x1 - r.spec.r &&
+                         r.y > floorBox.y0 + r.spec.r && r.y < floorBox.y1 - r.spec.r
+          if (inside && Math.hypot(r.home.x - r.x, r.home.y - r.y) < 40) { r.home = null; r.ai = null }
+        }
+      } else if (reduced || r.held) {
+        cmd = { x: 0, y: 0 }
+      } else {
+        cmd = wander(r, floorBox, dt)
+      }
+      const speed = Math.hypot(r.vx, r.vy)
+      if (stepRobot(r, cmd, dt, bounds) && speed > 160) bump(r.x, r.y, speed)
+      leaveTracks(r, dt)
+      if (r.impact > 260 && !r.held) { bump(r.x, r.y, r.impact); r.impact = 0 }
+    }
+    for (const h of collide(robots)) bump(h.x, h.y, h.s)
+
+    for (const ring of rings) {
+      if (ring.t >= 1) continue
+      ring.t = Math.min(1, ring.t + dt * 2.2)
+      const s = (12 + ring.t * 42) * ring.k
+      ring.m.scale.set(s, s, 1)
+      ring.m.material.opacity = (1 - ring.t) * .8
+      ring.m.visible = ring.t < 1
+    }
+
+    if (driving && !trans) {
+      const r = driven
+      const follow = 1 - Math.exp(-(reduced ? 30 : 4) * dt)
+      const lead = reduced ? 0 : .3
+      cam.down += (clamp(r.vy / r.spec.vmax, 0, 1) - cam.down) * (1 - Math.exp(-1.5 * dt))
+      cam.x += (r.x + r.vx * lead - cam.x) * follow
+      cam.y += (r.y + r.vy * (lead + cam.down * .35) - cam.y) * follow
+      cam.yaw += wrap(r.h - cam.yaw) * (1 - Math.exp(-2.2 * dt))
+      let best = null
+      for (const z of zones) {
+        if (r.x < z.x0 - 6 || r.x > z.x1 + 6 || r.y < z.y0 - 6 || r.y > z.y1 + 6) continue
+        if (!best || (z.x1 - z.x0) * (z.y1 - z.y0) < (best.x1 - best.x0) * (best.y1 - best.y0)) best = z
+      }
+      setZone(best)
+      updateHud()
     }
   }
 
-  function pick(x, y) {
-    for (let i = robots.length - 1; i >= 0; i--) {
-      if (Math.hypot(robots[i].x - x, robots[i].y - y) <= KINDS[robots[i].kind].r + 10) return robots[i]
+  function currentView(dt) {
+    if (trans) {
+      trans.t = trans.dur ? Math.min(1, trans.t + dt / trans.dur) : 1
+      const e = ease(trans.t)
+      const to = trans.to || driveView()
+      lean = lerp(trans.leanFrom, trans.leanTo, e)
+      const f = trans.from
+      view = {
+        cx: lerp(f.cx, to.cx, e), cy: lerp(f.cy, to.cy, e), P: lerp(f.P, to.P, e), th: lerp(f.th, to.th, e),
+        phi: f.phi + wrap(to.phi - f.phi) * e, rx: lerp(f.rx, to.rx, e), ry: lerp(f.ry, to.ry, e),
+      }
+      if (trans.t >= 1) {
+        const done = trans.done
+        trans = null
+        if (done) { done(); return flatView() }
+      }
+      return view
     }
-    return null
+    lean = driving ? DRIVE_LEAN : LEAN
+    view = driving ? driveView() : flatView()
+    return view
   }
 
-  function onDown(event) {
-    if (event.button !== 0 || event.target.closest('button, a, input, select, summary, dialog')) return
-    const hit = pick(event.clientX, event.clientY)
-    if (!hit) return
-    event.preventDefault()
-    dragged = hit
-    pointer = { x: event.clientX, y: event.clientY, vx: 0, vy: 0 }
-    document.body.style.cursor = 'grabbing'
-    document.body.style.userSelect = 'none'
-    addEventListener('pointermove', onMove)
-    addEventListener('pointerup', onUp)
-    addEventListener('pointercancel', onUp)
-  }
-
-  function onMove(event) {
-    pointer.vx = event.clientX - pointer.x
-    pointer.vy = event.clientY - pointer.y
-    pointer.x = event.clientX
-    pointer.y = event.clientY
-    if (!dragged) return
-    dragged.x = pointer.x
-    dragged.y = pointer.y
-    if (!KINDS[dragged.kind].holonomic) dragged.heading = Math.atan2(-pointer.vy, pointer.vx)
-  }
-
-  function onUp(event) {
-    if (!dragged) return
-    event?.preventDefault()
-    suppressClick = true
-    setTimeout(() => { suppressClick = false }, 0)
-    const side = dragged.x < innerWidth / 2 ? 'left' : 'right'
-    const band = metrics.bands[side]
-    const thrown = Math.hypot(pointer.vx, pointer.vy)
-    dragged.side = side
-    dragged.x = clamp(dragged.x, band.min, band.max)
-    dragged.y = clamp(dragged.y, metrics.top, metrics.bottom)
-    if (KINDS[dragged.kind].holonomic) {
-      dragged.vx = clamp(pointer.vx * .16, -3.2, 3.2)
-      dragged.vy = clamp(pointer.vy * .16, -3.2, 3.2)
+  function draw(r, m, dt) {
+    m.root.position.set(r.x, 0, r.y)
+    m.lean.rotation.x = -lean
+    const b = m.body
+    b.rotation.y = -r.h
+    b.rotation.z = r.pitch
+    b.rotation.x = r.roll
+    const squash = Math.min(.14, r.impact / 3000)
+    b.scale.set(1 + squash * .5, 1 - squash, 1 + squash * .5)
+    let y = r.z
+    const k = r.spec
+    if (k.drive === 'air') {
+      y += 10 + Math.sin(clock * 2.3 + r.x * .01) * 1.6
+      const spin = 40 + Math.hypot(r.vx, r.vy) * .05
+      m.parts.props.forEach((p, i) => { p.rotation.y += (i === 0 || i === 3 ? 1 : -1) * spin * dt })
+    } else if (k.drive === 'legs') {
+      y += -r.gait * 1.4 * (.5 - .5 * Math.cos(r.phase * Math.PI * 4))
+      const f = feet(r)
+      m.parts.legs.forEach((leg, i) => {
+        const [fx, fz, lift] = f[i]
+        const depth = 44 - 3.3 - lift
+        leg.abd.rotation.x = -Math.atan2(fz, depth)
+        const side = Math.hypot(depth, fz)
+        const d = Math.min(Math.hypot(fx, side), 26 + 28 - .01)
+        const alpha = Math.atan2(fx, side)
+        const beta = Math.acos(clamp((26 * 26 + d * d - 28 * 28) / (2 * 26 * d), -1, 1))
+        const bend = Math.PI - Math.acos(clamp((26 * 26 + 28 * 28 - d * d) / (2 * 26 * 28), -1, 1))
+        leg.thigh.rotation.z = alpha - beta
+        leg.knee.rotation.z = bend
+      })
     } else {
-      dragged.heading = Math.atan2(-pointer.vy, pointer.vx)
-      dragged.speed = clamp(thrown * .16, KINDS[dragged.kind].speed * .6, 1.8)
+      m.parts.wheels.forEach((w, i) => { w.rotation.z = -r.wheels[i] })
     }
-    dragged = null
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-    removeEventListener('pointermove', onMove)
-    removeEventListener('pointerup', onUp)
-    removeEventListener('pointercancel', onUp)
+    b.position.y = y
+    const s = k.r * 2.3 * (1 + r.z / 160)
+    m.blob.position.set(r.x, .3, r.y)
+    m.blob.rotation.y = -r.h
+    m.blob.scale.set(s * 1.15, 1, s * .85)
+    m.blob.material.opacity = (driving ? .2 : .3) * Math.max(0, 1 - r.z / 180)
   }
 
-  function onHover(event) {
-    if (dragged) return
-    document.body.style.cursor = pick(event.clientX, event.clientY) ? 'grab' : ''
+  function render(dt) {
+    const v = currentView(dt)
+    if (mode === 'screen' && (driving || trans)) world.style.transform = cssOf(v)
+    applyCamera(v, box0.W, box0.H)
+    const real = lean < .15
+    sun.castShadow = real
+    shadowPlane.visible = real
+    const fx = driving ? cam.x : v.rx
+    const fy = driving ? cam.y : v.ry
+    sun.target.position.set(fx, 0, fy)
+    sun.position.copy(sun.target.position).add(SUN_DIR)
+    shadowPlane.position.set(fx, 0, fy)
+    trackMat.uniforms.uTime.value = clock
+    for (const r of robots) draw(r, models.get(r), dt)
+    renderer.render(scene, camera)
   }
 
-  function onClick(event) {
-    if (!suppressClick) return
-    event.preventDefault()
-    event.stopPropagation()
-  }
+  /* --- loop --------------------------------------------------------------------------------
+     Runs while the floor is on screen, or while something happens in screen
+     mode. Stops otherwise, so a reader deep in the page pays nothing. */
+  let running = false
+  let raf = 0
+  let last = 0
+  let onScreen = false
 
   function frame(now) {
     if (!running) return
-    const dt = Math.min((now - last) / 16.67, 2)
+    // a frame timestamp can predate the performance.now() taken in wake()
+    const dt = clamp((now - last) / 1000, 0, 1 / 20)
     last = now
-    step(dt)
-    renderer.render(scene, camera)
+    const n = Math.ceil(dt / (1 / 120))
+    for (let i = 0; i < n; i++) update(dt / n)
+    if (mode === 'screen' && !driving && !trans && !robots.some((r) => r.home)) setMode('yard')
+    render(dt)
+    if (mode === 'yard' && !onScreen) { running = false; return }
     raf = requestAnimationFrame(frame)
   }
 
-  function start() {
+  function wake() {
     if (running || document.hidden) return
+    if (mode === 'yard' && !onScreen) return
     running = true
     last = performance.now()
     raf = requestAnimationFrame(frame)
   }
 
-  function stop() {
-    running = false
-    cancelAnimationFrame(raf)
+  function refreshTheme() {
+    const cs = getComputedStyle(html)
+    const ink = cs.getPropertyValue('--ink').trim() || '#14231b'
+    const dark = html.dataset.theme === 'dark'
+    trackMat.uniforms.uColor.value.set(ink)
+    trackMat.uniforms.uAlpha.value = dark ? .2 : .14
+    shadowPlane.material.color.set(dark ? '#000000' : ink)
+    shadowPlane.material.opacity = dark ? .35 : .16
+    for (const m of models.values()) m.blob.material.color.set(dark ? '#000000' : ink)
+    hemi.groundColor.set(dark ? '#3a4a3c' : '#b8ad93')
+    if (!running) render(0)
   }
 
-  function onResize() {
-    const next = measure()
-    if (!next) { stop(); canvas.style.display = 'none'; return }
-    Object.assign(metrics, next)
-    renderer.setPixelRatio(metrics.dpr)
-    renderer.setSize(metrics.vw, metrics.vh, false)
-    camera.aspect = metrics.vw / metrics.vh
-    camera.fov = 2 * Math.atan(metrics.vh / 1800) * 180 / Math.PI
-    camera.updateProjectionMatrix()
-    canvas.style.display = 'block'
-    robots.forEach((robot) => {
-      const band = metrics.bands[robot.side]
-      robot.x = clamp(robot.x, band.min, band.max)
-      robot.y = clamp(robot.y, metrics.top, metrics.bottom)
-      place(robot)
-    })
-    renderer.render(scene, camera)
-    start()
-  }
-
-  canvas.style.display = 'block'
-  robots.forEach(place)
-  document.addEventListener('pointerdown', onDown)
-  document.addEventListener('pointermove', onHover, { passive: true })
-  document.addEventListener('click', onClick, true)
-  addEventListener('resize', onResize)
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop()
-    else if (canvas.style.display !== 'none') start()
+  /* --- start -------------------------------------------------------------------------------- */
+  layout()
+  robots.forEach((r, i) => {
+    const span = floorBox.x1 - floorBox.x0
+    r.x = floorBox.x0 + span * (i + .5) / robots.length
+    r.y = (floorBox.y0 + floorBox.y1) / 2 + (Math.random() - .5) * 50
   })
-  start()
+  refreshTheme()
+  canvas.style.display = 'block'
 
-  return { refreshTheme, start, stop }
+  new IntersectionObserver((entries) => {
+    onScreen = entries[0].isIntersecting
+    wake()
+  }, { rootMargin: '100px' }).observe(canvas)
+  new ResizeObserver(() => {
+    if (driving) { measureWorld(); buildStops() }
+    layout()
+    if (!running) render(0)
+  }).observe(document.body)
+  addEventListener('resize', () => { layout(); if (driving) { measureWorld(); buildStops() } })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) running = false; else wake() })
+  document.addEventListener('pointerdown', onDown)
+  addEventListener('pointermove', onMove, { passive: true })
+  addEventListener('pointerup', onUp)
+  addEventListener('pointercancel', onUp)
+  addEventListener('keydown', onKey)
+  addEventListener('keyup', onKey)
+  addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = 0 }); steer = null })
+  document.addEventListener('click', swallow, true)
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); running = false })
+  button?.addEventListener('click', () => enterDrive(robots.find((r) => r.kind === 'jackal') || robots[0]))
+  wake()
+
+  const api = { refreshTheme, enterDrive, exitDrive }
+  if (import.meta.env?.DEV) {
+    window.__robots = Object.assign(api, { robots, camera, scene, box: () => box0, state: () => ({ driving, trans: !!trans, zone: zone?.label || null, cam: { ...cam }, mode }) })
+  }
+  return api
 }
