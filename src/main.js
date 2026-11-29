@@ -1,5 +1,4 @@
 import './style.css'
-import { createRobots } from './robots.js'
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const $ = (sel, root = document) => root.querySelector(sel)
@@ -29,8 +28,10 @@ $('#theme-toggle')?.addEventListener('click', () => {
    -------------------------------------------------------------------------- */
 const robotLayer = $('#robot-layer')
 if (robotLayer) {
-  const robots = createRobots(robotLayer, { reduced })
-  if (robots) themeListeners.add(robots.refreshTheme)
+  import('./robots.js')
+    .then(({ createRobots }) => createRobots(robotLayer, { reduced }))
+    .then((robots) => { if (robots) themeListeners.add(robots.refreshTheme) })
+    .catch(() => {})
 }
 
 /* --------------------------------------------------------------------------

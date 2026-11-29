@@ -1,7 +1,14 @@
-/* Decorative robot mascots that roam the empty page gutters.
-   The canvas ignores pointer events; drags are picked up from document events
-   so links and buttons underneath stay fully clickable. Robots are clamped to
-   the margins, including after a drop, so they never sit on top of the copy. */
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, AmbientLight, DirectionalLight,
+  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, RingGeometry,
+  MeshLambertMaterial, MeshBasicMaterial, DoubleSide,
+} from 'three'
+
+/* Decorative robot mascots in the page gutters, rendered as low-poly clay
+   models with three.js so they match the Hive-Nav stage. The canvas ignores
+   pointer events; drags are picked up from document events so links and
+   buttons underneath stay clickable. Robots are clamped to the margins,
+   including after a drop, so they never sit on the copy. */
 
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
 const TAU = Math.PI * 2
@@ -13,102 +20,177 @@ const KINDS = [
   { shape: 'spot',   tone: 'clay',   r: 14, speed: .38 },
 ]
 
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
+function measure() {
+  const vw = innerWidth
+  const vh = innerHeight
+  const gutter = clamp(vw * .05, 20, 80)
+  const wrap = Math.min(vw - gutter * 2, 1240)
+  const bandWidth = (vw - wrap) / 2
+  if (bandWidth < 56) return null
+  const pad = Math.max(8, bandWidth * .16)
+  return {
+    vw,
+    vh,
+    dpr: Math.min(devicePixelRatio || 1, 2),
+    bands: {
+      left: { min: pad, max: bandWidth - pad },
+      right: { min: vw - bandWidth + pad, max: vw - pad },
+    },
+    top: 90,
+    bottom: vh - 26,
+  }
 }
 
 export function createRobots(canvas, { reduced = false } = {}) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
+  // The whole point of these is motion; a static 3D scene would still cost a
+  // three.js download, so reduced-motion readers get the calmer page instead.
+  if (reduced) return null
+  const metrics = measure()
+  if (!metrics) return null
 
-  let palette = {}
-  let bounds = null
-  let robots = []
-  let effects = []
+  let renderer
+  try {
+    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
+  } catch { return null }
+
+  renderer.setPixelRatio(metrics.dpr)
+  renderer.setSize(metrics.vw, metrics.vh, false)
+  renderer.setClearColor(0x000000, 0)
+
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(fov(metrics.vh), metrics.vw / metrics.vh, 1, 3000)
+  camera.position.set(0, 0, 900)
+  scene.add(new AmbientLight(0xffffff, .95))
+  const key = new DirectionalLight(0xffffff, 1.35)
+  key.position.set(-260, 420, 620)
+  scene.add(key)
+  const fill = new DirectionalLight(0xffffff, .4)
+  fill.position.set(320, -180, 420)
+  scene.add(fill)
+
+  function fov(height) { return 2 * Math.atan(height / 1800) * 180 / Math.PI }
+
+  const css = getComputedStyle(document.documentElement)
+  const read = (name, fallback) => css.getPropertyValue(name).trim() || fallback
+  const bodyMats = ['peri', 'amber', 'sprout', 'clay'].map((tone, i) => ({
+    tone: `--${tone}`,
+    fallback: ['#4f46b8', '#a8431e', '#456917', '#c3455e'][i],
+    mat: new MeshLambertMaterial({ color: read(`--${tone}`, ['#4f46b8', '#a8431e', '#456917', '#c3455e'][i]), flatShading: true }),
+  }))
+  const darkMat = new MeshLambertMaterial({ color: read('--ink', '#14231b'), flatShading: true })
+  const trimMat = new MeshLambertMaterial({ color: read('--rule-strong', '#c3bea6'), flatShading: true })
+  const signalMat = new MeshBasicMaterial({ color: read('--signal', '#c6ec4a') })
+  const themed = [{ tone: '--ink', fallback: '#14231b', mat: darkMat },
+                  { tone: '--rule-strong', fallback: '#c3bea6', mat: trimMat },
+                  { tone: '--signal', fallback: '#c6ec4a', mat: signalMat }, ...bodyMats]
+
+  function refreshTheme() {
+    const style = getComputedStyle(document.documentElement)
+    themed.forEach((entry) => entry.mat.color.set(style.getPropertyValue(entry.tone).trim() || entry.fallback))
+  }
+
+  const box = (w, h, d, mat, x = 0, y = 0, z = 0) => {
+    const mesh = new Mesh(new BoxGeometry(w, h, d), mat)
+    mesh.position.set(x, y, z)
+    return mesh
+  }
+  const disc = (radius, mat, x, y, depth = 2.4) => {
+    const mesh = new Mesh(new CylinderGeometry(radius, radius, depth, 10), mat)
+    mesh.rotation.x = Math.PI / 2
+    mesh.position.set(x, y, 0)
+    return mesh
+  }
+
+  function build(kind) {
+    const group = new Group()
+    const body = bodyMats[{ quad: 0, jackal: 1, husky: 2, spot: 3 }[kind]].mat
+    const parts = { rotors: [], legs: [] }
+
+    if (kind === 'quad') {
+      group.add(box(16, 8, 8, body))
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const arm = box(14, 1.8, 1.8, darkMat, sx * 6.5, sy * 5)
+        arm.rotation.z = Math.atan2(sy * 5, sx * 6.5)
+        group.add(arm)
+        const pivot = new Group()
+        pivot.position.set(sx * 12, sy * 9, 1)
+        pivot.add(disc(4.6, darkMat, 0, 0))
+        pivot.add(new Mesh(new SphereGeometry(1.5, 6, 5), signalMat))
+        group.add(pivot)
+        parts.rotors.push(pivot)
+      }
+      group.add(new Mesh(new SphereGeometry(2, 8, 6), signalMat))
+    } else if (kind === 'jackal') {
+      group.add(box(23, 11, 9, body))
+      for (const [x, y] of [[-9, -5.5], [9, -5.5], [-9, 5.5], [9, 5.5]]) group.add(disc(3, darkMat, x, y, 3))
+      group.add(box(9, 2.5, 6, trimMat, 0, 7))
+      group.add(new Mesh(new SphereGeometry(1.8, 6, 5), signalMat))
+    } else if (kind === 'husky') {
+      group.add(box(27, 12, 10, body))
+      for (const x of [-11, 0, 11]) for (const y of [-6.5, 6.5]) group.add(disc(3.2, darkMat, x, y, 3))
+      group.add(box(11, 2.5, 7, trimMat, 0, 8))
+      group.add(new Mesh(new SphereGeometry(1.9, 6, 5), signalMat))
+    } else {
+      group.add(box(19, 9, 9, body))
+      group.add(box(6, 7, 7, body, 12, 1))
+      for (const x of [-7, 7]) for (const y of [-6, 6]) {
+        const leg = box(3, 9, 3, darkMat, x, y - 2)
+        group.add(leg)
+        parts.legs.push(leg)
+      }
+      group.add(new Mesh(new SphereGeometry(1.7, 6, 5), signalMat))
+    }
+
+    group.rotation.x = -.32
+    scene.add(group)
+    return { group, parts }
+  }
+
+  const models = KINDS.map((kind) => build(kind.shape))
+  const robots = [0, 1, 2, 3, 0, 1].map((kind, i) => {
+    const side = i % 2 ? 'right' : 'left'
+    const band = metrics.bands[side]
+    const lane = Math.floor(i / 2)
+    return {
+      kind,
+      side,
+      model: models[kind],
+      x: band.min + Math.random() * (band.max - band.min),
+      y: metrics.top + (lane + 1) * (metrics.bottom - metrics.top) / 4 + (Math.random() - .5) * 30,
+      vx: (Math.random() - .5) * KINDS[kind].speed,
+      vy: (Math.random() - .5) * KINDS[kind].speed,
+      angle: 0,
+      lastHit: 0,
+    }
+  })
+
+  function place(robot) {
+    robot.model.group.position.set(robot.x - metrics.vw / 2, metrics.vh / 2 - robot.y, 0)
+  }
+
+  const effects = []
+  let dragged = null
+  let suppressClick = false
+  let pointer = { x: 0, y: 0, vx: 0, vy: 0 }
   let raf = 0
   let running = false
   let last = 0
   let clock = 0
-  let dragged = null
-  let suppressClick = false
-  let pointer = { x: 0, y: 0, vx: 0, vy: 0 }
 
-  function readPalette() {
-    const cs = getComputedStyle(document.documentElement)
-    const v = (name, fallback) => cs.getPropertyValue(name).trim() || fallback
-    palette = {
-      ink: v('--ink', '#14231b'),
-      peri: v('--peri', '#4f46b8'),
-      amber: v('--amber', '#a8431e'),
-      sprout: v('--sprout', '#456917'),
-      clay: v('--clay', '#c3455e'),
-      signal: v('--signal', '#c6ec4a'),
-    }
-    if (reduced) draw()
-  }
-
-  function layout() {
-    const vw = innerWidth
-    const vh = innerHeight
-    const dpr = Math.min(devicePixelRatio || 1, 2)
-    canvas.width = Math.round(vw * dpr)
-    canvas.height = Math.round(vh * dpr)
-    canvas.style.width = `${vw}px`
-    canvas.style.height = `${vh}px`
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-    // Mirror .wrap: clamp(1.25rem, 5vw, 5rem) gutters, capped at 1240px.
-    const gutter = clamp(vw * .05, 20, 80)
-    const wrap = Math.min(vw - gutter * 2, 1240)
-    const bandWidth = (vw - wrap) / 2
-    if (bandWidth < 56) {
-      bounds = null
-      canvas.style.display = 'none'
-      stop()
-      return
-    }
-    canvas.style.display = 'block'
-    const pad = Math.max(8, bandWidth * .16)
-    bounds = {
-      left: { min: pad, max: bandWidth - pad },
-      right: { min: vw - bandWidth + pad, max: vw - pad },
-      top: 90,
-      bottom: vh - 26,
-    }
-    if (bounds.bottom <= bounds.top) { bounds = null; stop(); return }
-
-    if (!robots.length) seed()
-    else robots.forEach((robot) => {
-      const band = bounds[robot.side]
-      robot.x = clamp(robot.x, band.min, band.max)
-      robot.y = clamp(robot.y, bounds.top, bounds.bottom)
+  function spawnEffect(x, y) {
+    const mat = new MeshBasicMaterial({ color: signalMat.color, transparent: true, opacity: 1, side: DoubleSide, depthWrite: false })
+    const ring = new Mesh(new RingGeometry(4, 5.4, 24), mat)
+    ring.position.set(x - metrics.vw / 2, metrics.vh / 2 - y, 8)
+    scene.add(ring)
+    const sparks = Array.from({ length: 5 }, () => {
+      const angle = Math.random() * TAU
+      const speed = .5 + Math.random() * .9
+      const spark = new Mesh(new SphereGeometry(1.3, 5, 4), signalMat)
+      spark.position.copy(ring.position)
+      scene.add(spark)
+      return { mesh: spark, vx: Math.cos(angle) * speed, vy: -Math.sin(angle) * speed }
     })
-    if (reduced) draw()
-  }
-
-  function seed() {
-    const order = [0, 1, 2, 3, 0, 1]
-    robots = order.map((kind, i) => {
-      const side = i % 2 ? 'right' : 'left'
-      const band = bounds[side]
-      const lane = Math.floor(i / 2)
-      return {
-        kind,
-        side,
-        x: band.min + Math.random() * (band.max - band.min),
-        y: bounds.top + (lane + 1) * (bounds.bottom - bounds.top) / 4 + (Math.random() - .5) * 30,
-        vx: (Math.random() - .5) * KINDS[kind].speed,
-        vy: (Math.random() - .5) * KINDS[kind].speed,
-        angle: 0,
-        lastHit: 0,
-      }
-    })
+    effects.push({ ring, mat, sparks, t: 0 })
   }
 
   function step(dt) {
@@ -122,22 +204,42 @@ export function createRobots(canvas, { reduced = false } = {}) {
       if (speed > max) { robot.vx *= max / speed; robot.vy *= max / speed }
       robot.x += robot.vx * dt
       robot.y += robot.vy * dt
-
-      const band = bounds[robot.side]
+      const band = metrics.bands[robot.side]
       if (robot.x < band.min) { robot.x = band.min; robot.vx = Math.abs(robot.vx) }
       if (robot.x > band.max) { robot.x = band.max; robot.vx = -Math.abs(robot.vx) }
-      if (robot.y < bounds.top) { robot.y = bounds.top; robot.vy = Math.abs(robot.vy) }
-      if (robot.y > bounds.bottom) { robot.y = bounds.bottom; robot.vy = -Math.abs(robot.vy) }
+      if (robot.y < metrics.top) { robot.y = metrics.top; robot.vy = Math.abs(robot.vy) }
+      if (robot.y > metrics.bottom) { robot.y = metrics.bottom; robot.vy = -Math.abs(robot.vy) }
       robot.angle = Math.atan2(robot.vy, robot.vx)
     }
 
     for (let i = 0; i < robots.length; i++) {
-      for (let j = i + 1; j < robots.length; j++) {
-        collide(robots[i], robots[j])
+      for (let j = i + 1; j < robots.length; j++) collide(robots[i], robots[j])
+    }
+
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const effect = effects[i]
+      effect.t += dt
+      effect.ring.scale.setScalar(1 + effect.t * .85)
+      effect.mat.opacity = Math.max(0, 1 - effect.t / 26)
+      effect.sparks.forEach((spark) => {
+        spark.mesh.position.x += spark.vx * dt
+        spark.mesh.position.y += spark.vy * dt
+      })
+      if (effect.t >= 26) {
+        effect.sparks.forEach((spark) => { scene.remove(spark.mesh); spark.mesh.geometry.dispose() })
+        scene.remove(effect.ring)
+        effect.ring.geometry.dispose()
+        effect.mat.dispose()
+        effects.splice(i, 1)
       }
     }
-    effects.forEach((e) => { e.t += dt })
-    effects = effects.filter((e) => e.t < 26)
+
+    KINDS.forEach((kind, i) => {
+      const parts = models[i].parts
+      if (kind.shape === 'quad') parts.rotors.forEach((rotor, j) => { rotor.rotation.z += (j % 2 ? 1 : -1) * .5 * dt })
+      if (kind.shape === 'spot') parts.legs.forEach((leg, j) => { leg.rotation.z = Math.sin(clock * 7 + j) * .13 })
+    })
+    robots.forEach(place)
   }
 
   function collide(a, b) {
@@ -146,7 +248,6 @@ export function createRobots(canvas, { reduced = false } = {}) {
     const dist = Math.hypot(dx, dy) || .01
     const sum = KINDS[a.kind].r + KINDS[b.kind].r
     if (dist >= sum) return
-
     const nx = dx / dist
     const ny = dy / dist
     const push = (sum - dist) / 2
@@ -167,131 +268,19 @@ export function createRobots(canvas, { reduced = false } = {}) {
     const now = performance.now()
     if (now - a.lastHit > 420 && now - b.lastHit > 420) {
       a.lastHit = b.lastHit = now
-      const particles = Array.from({ length: 6 }, () => {
-        const angle = Math.random() * TAU
-        const speed = .45 + Math.random() * .85
-        return { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed, warm: Math.random() > .6 }
-      })
-      effects.push({ x: a.x + nx * KINDS[a.kind].r, y: a.y + ny * KINDS[a.kind].r, t: 0, particles })
+      spawnEffect(a.x + nx * KINDS[a.kind].r, a.y + ny * KINDS[a.kind].r)
     }
-  }
-
-  function drawRobot(robot) {
-    const kind = KINDS[robot.kind]
-    const colour = palette[kind.tone]
-
-    ctx.globalAlpha = .13
-    ctx.fillStyle = palette.ink
-    ctx.beginPath()
-    ctx.ellipse(robot.x, robot.y + kind.r * .72, kind.r * .82, kind.r * .26, 0, 0, TAU)
-    ctx.fill()
-    ctx.globalAlpha = 1
-
-    ctx.save()
-    ctx.translate(robot.x, robot.y)
-    if (kind.shape !== 'quad') ctx.rotate(robot.angle)
-    ctx.lineWidth = 1.2
-    ctx.strokeStyle = palette.ink
-    ctx.fillStyle = colour
-
-    if (kind.shape === 'quad') {
-      ctx.beginPath()
-      ctx.moveTo(-10, -10); ctx.lineTo(10, 10)
-      ctx.moveTo(10, -10); ctx.lineTo(-10, 10)
-      ctx.stroke()
-      for (const [x, y] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) {
-        ctx.beginPath(); ctx.arc(x, y, 5, 0, TAU); ctx.stroke()
-        const blade = Math.sin(clock * 9 + x + y) * 1.8
-        ctx.beginPath(); ctx.moveTo(x - 3, y + blade); ctx.lineTo(x + 3, y + blade); ctx.stroke()
-      }
-      roundRect(ctx, -7, -5, 14, 10, 4); ctx.fill(); ctx.stroke()
-    } else if (kind.shape === 'jackal') {
-      ctx.fillStyle = palette.ink
-      for (const [x, y] of [[-9, -5], [9, -5], [-9, 5], [9, 5]]) {
-        ctx.beginPath(); ctx.ellipse(x, y, 2.7, 1.9, 0, 0, TAU); ctx.fill()
-      }
-      ctx.fillStyle = colour
-      roundRect(ctx, -12, -6, 24, 12, 4); ctx.fill(); ctx.stroke()
-    } else if (kind.shape === 'husky') {
-      ctx.fillStyle = palette.ink
-      for (const [x, y] of [[-11, -6], [0, -6], [11, -6], [-11, 6], [0, 6], [11, 6]]) {
-        ctx.beginPath(); ctx.ellipse(x, y, 2.5, 2.1, 0, 0, TAU); ctx.fill()
-      }
-      ctx.fillStyle = colour
-      roundRect(ctx, -15, -7, 30, 14, 5); ctx.fill(); ctx.stroke()
-      roundRect(ctx, -5, -9, 10, 3, 1.5); ctx.fill(); ctx.stroke()
-    } else {
-      const gait = Math.sin(clock * 7) * 2
-      ctx.lineWidth = 2
-      for (const [x, dir] of [[-8, -1], [8, 1]]) {
-        ctx.beginPath()
-        ctx.moveTo(x, -4); ctx.lineTo(x + dir * 3, 2 + gait * dir)
-        ctx.moveTo(x, 4); ctx.lineTo(x + dir * 3, 10 - gait * dir)
-        ctx.stroke()
-      }
-      ctx.lineWidth = 1.2
-      roundRect(ctx, -11, -6, 22, 12, 4); ctx.fill(); ctx.stroke()
-      roundRect(ctx, 9, -4, 6, 8, 2); ctx.fill(); ctx.stroke()
-    }
-
-    ctx.fillStyle = palette.signal
-    ctx.beginPath(); ctx.arc(0, 0, 2.1, 0, TAU); ctx.fill()
-    ctx.restore()
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!bounds) return
-    for (const e of effects) {
-      const alpha = 1 - e.t / 26
-      ctx.globalAlpha = alpha
-      ctx.strokeStyle = palette.signal
-      ctx.lineWidth = 1.4
-      ctx.beginPath()
-      ctx.arc(e.x, e.y, 4 + e.t * 1.15, 0, TAU)
-      ctx.stroke()
-      for (const p of e.particles) {
-        ctx.fillStyle = p.warm ? palette.amber : palette.signal
-        ctx.beginPath()
-        ctx.arc(e.x + p.x * e.t, e.y + p.y * e.t, 1.7 * alpha, 0, TAU)
-        ctx.fill()
-      }
-    }
-    ctx.globalAlpha = 1
-    robots.forEach(drawRobot)
-  }
-
-  function frame(now) {
-    if (!running) return
-    const dt = Math.min((now - last) / 16.67, 2)
-    last = now
-    step(dt)
-    draw()
-    raf = requestAnimationFrame(frame)
-  }
-
-  function start() {
-    if (!bounds || reduced || running || document.hidden) return
-    running = true
-    last = performance.now()
-    raf = requestAnimationFrame(frame)
-  }
-
-  function stop() {
-    running = false
-    cancelAnimationFrame(raf)
   }
 
   function pick(x, y) {
     for (let i = robots.length - 1; i >= 0; i--) {
-      const robot = robots[i]
-      if (Math.hypot(robot.x - x, robot.y - y) <= KINDS[robot.kind].r + 9) return robot
+      if (Math.hypot(robots[i].x - x, robots[i].y - y) <= KINDS[robots[i].kind].r + 10) return robots[i]
     }
     return null
   }
 
   function onDown(event) {
-    if (!bounds || event.button !== 0 || event.target.closest('button, a, input, select, summary, dialog')) return
+    if (event.button !== 0 || event.target.closest('button, a, input, select, summary, dialog')) return
     const hit = pick(event.clientX, event.clientY)
     if (!hit) return
     event.preventDefault()
@@ -314,7 +303,6 @@ export function createRobots(canvas, { reduced = false } = {}) {
     dragged.x = pointer.x
     dragged.y = pointer.y
     dragged.angle = Math.atan2(pointer.vy, pointer.vx)
-    if (reduced) draw()
   }
 
   function onUp(event) {
@@ -323,10 +311,10 @@ export function createRobots(canvas, { reduced = false } = {}) {
     suppressClick = true
     setTimeout(() => { suppressClick = false }, 0)
     const side = dragged.x < innerWidth / 2 ? 'left' : 'right'
-    const band = bounds[side]
+    const band = metrics.bands[side]
     dragged.side = side
     dragged.x = clamp(dragged.x, band.min, band.max)
-    dragged.y = clamp(dragged.y, bounds.top, bounds.bottom)
+    dragged.y = clamp(dragged.y, metrics.top, metrics.bottom)
     dragged.vx = clamp(pointer.vx * .16, -3.2, 3.2)
     dragged.vy = clamp(pointer.vy * .16, -3.2, 3.2)
     dragged = null
@@ -335,11 +323,10 @@ export function createRobots(canvas, { reduced = false } = {}) {
     removeEventListener('pointermove', onMove)
     removeEventListener('pointerup', onUp)
     removeEventListener('pointercancel', onUp)
-    if (reduced) draw()
   }
 
   function onHover(event) {
-    if (dragged || !bounds) return
+    if (dragged) return
     document.body.style.cursor = pick(event.clientX, event.clientY) ? 'grab' : ''
   }
 
@@ -349,20 +336,62 @@ export function createRobots(canvas, { reduced = false } = {}) {
     event.stopPropagation()
   }
 
-  readPalette()
+  function frame(now) {
+    if (!running) return
+    const dt = Math.min((now - last) / 16.67, 2)
+    last = now
+    step(dt)
+    renderer.render(scene, camera)
+    raf = requestAnimationFrame(frame)
+  }
+
+  function start() {
+    if (running || document.hidden) return
+    running = true
+    last = performance.now()
+    raf = requestAnimationFrame(frame)
+  }
+
+  function stop() {
+    running = false
+    cancelAnimationFrame(raf)
+  }
+
+  function onResize() {
+    const next = measure()
+    if (!next) {
+      stop()
+      canvas.style.display = 'none'
+      return
+    }
+    Object.assign(metrics, next)
+    renderer.setPixelRatio(metrics.dpr)
+    renderer.setSize(metrics.vw, metrics.vh, false)
+    camera.aspect = metrics.vw / metrics.vh
+    camera.fov = fov(metrics.vh)
+    camera.updateProjectionMatrix()
+    canvas.style.display = 'block'
+    robots.forEach((robot) => {
+      const band = metrics.bands[robot.side]
+      robot.x = clamp(robot.x, band.min, band.max)
+      robot.y = clamp(robot.y, metrics.top, metrics.bottom)
+      place(robot)
+    })
+    renderer.render(scene, camera)
+    start()
+  }
+
+  canvas.style.display = 'block'
+  robots.forEach(place)
   document.addEventListener('pointerdown', onDown)
   document.addEventListener('pointermove', onHover, { passive: true })
   document.addEventListener('click', onClick, true)
-  addEventListener('resize', layout)
-  document.addEventListener('visibilitychange', () => { document.hidden ? stop() : start() })
+  addEventListener('resize', onResize)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop()
+    else if (canvas.style.display !== 'none') start()
+  })
+  start()
 
-  layout()
-  if (reduced) draw()
-  else start()
-
-  return {
-    refreshTheme: readPalette,
-    start,
-    stop,
-  }
+  return { refreshTheme, start, stop }
 }
