@@ -147,6 +147,16 @@ body {
 
 img, svg, canvas { display: block; max-width: 100%; }
 img { height: auto; }
+
+/* A decorative layer above the paper but below the nav. The robots keep to
+   the side gutters, so this never covers the reading column. */
+.robot-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: none;
+}
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 ul, ol { padding: 0; }
@@ -1734,7 +1744,7 @@ code {
     transition: none;
   }
   .wrap { width: 100%; }
-  .skip, .nav, .hero-actions, .stage, .crop-stage, .hero::before, .hero::after,
+  .skip, .nav, .robot-layer, .hero-actions, .stage, .crop-stage, .hero::before, .hero::after,
   .grow-report, .grow-frame, .stage-hint, .copy-mail, .footer .socials,
   dialog.win, .compare, .ball-stage, .ball-controls, .ball-meter, .fig-cap {
     display: none !important;

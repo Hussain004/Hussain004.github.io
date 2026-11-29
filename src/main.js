@@ -1,4 +1,5 @@
 import './style.css'
+import { createRobots } from './robots.js'
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const $ = (sel, root = document) => root.querySelector(sel)
@@ -20,6 +21,17 @@ function applyTheme(name) {
 $('#theme-toggle')?.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 })
+
+/* --------------------------------------------------------------------------
+   Gutter robots
+   A decorative canvas layer. It reads the same colour tokens as the page and
+   pauses itself when the tab is hidden or the gutters are too narrow.
+   -------------------------------------------------------------------------- */
+const robotLayer = $('#robot-layer')
+if (robotLayer) {
+  const robots = createRobots(robotLayer, { reduced })
+  if (robots) themeListeners.add(robots.refreshTheme)
+}
 
 /* --------------------------------------------------------------------------
    Navigation
