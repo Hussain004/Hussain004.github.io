@@ -57,7 +57,7 @@
       var t = localStorage.getItem('theme')
         || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       document.documentElement.dataset.theme = t
-      document.querySelector('#theme-color-meta').content = t === 'dark' ? '#101a15' : '#f5f2e8'
+      document.querySelector('#theme-color-meta').content = t === 'dark' ? '#131312' : '#f5f2e8'
     } catch (e) { document.documentElement.dataset.theme = 'light' }
   </script>
 </head>

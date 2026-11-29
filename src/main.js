@@ -13,7 +13,7 @@ function applyTheme(name) {
   document.documentElement.dataset.theme = name
   try { localStorage.setItem('theme', name) } catch {}
   const meta = $('#theme-color-meta')
-  if (meta) meta.content = name === 'dark' ? '#101a15' : '#f5f2e8'
+  if (meta) meta.content = name === 'dark' ? '#131312' : '#f5f2e8'
   themeListeners.forEach((fn) => fn(name))
 }
 

@@ -994,7 +994,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     shadowPlane.material.color.set(dark ? '#000000' : ink)
     shadowPlane.material.opacity = dark ? .35 : .16
     for (const m of models.values()) m.blob.material.color.set(dark ? '#000000' : ink)
-    hemi.groundColor.set(dark ? '#3a4a3c' : '#b8ad93')
+    hemi.groundColor.set(dark ? '#3e3c37' : '#b8ad93')
     if (!running) render(0)
   }
 

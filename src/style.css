@@ -1,6 +1,6 @@
 /* ==========================================================================
    Hussain Habib portfolio design system
-   "Field signal": bone paper and pine ink, with a citrus-lime signal accent,
+   "Field signal": bone paper and pine ink by day, warm graphite by night, with a citrus-lime signal accent,
    rust for field notes, and iris for measured quantities. The 3D scenes borrow
    the same ramp so the models and the page read as one instrument.
    The page reads like a preprint. Mono labels, numbered sections, hairline
@@ -80,32 +80,32 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --paper:        #101a15;
-  --paper-raised: #18271f;
-  --paper-sunk:   #0b120e;
-  --rule:         #2b3b31;
-  --rule-strong:  #455845;
+  --paper:        #131312;
+  --paper-raised: #1c1c1a;
+  --paper-sunk:   #0d0d0c;
+  --rule:         #2b2a27;
+  --rule-strong:  #44423d;
 
-  --ink:          #eff3e6;
-  --ink-2:        #b7c4b7;
-  --ink-3:        #93a393;   /* 5.9:1 on the raised dark surface */
+  --ink:          #f2f0e9;
+  --ink-2:        #c4c1b7;
+  --ink-3:        #9c998f;   /* 6.0:1 on the raised dark surface */
 
   --sprout:       #b8e45e;
-  --sprout-soft:  #24351c;
+  --sprout-soft:  #262c17;
   --sprout-ink:   #c6ec4a;
   --signal:       #c6ec4a;
   --amber:        #f29466;
   --amber-ink:    #f6b18a;
-  --amber-soft:   #3a241a;
+  --amber-soft:   #36251c;
   --peri:         #a6a2ff;
   --peri-ink:     #b4b0ff;
-  --peri-soft:    #252347;
+  --peri-soft:    #23223a;
   --clay:         #f08aa0;
-  --clay-soft:    #3a1e26;
+  --clay-soft:    #36202a;
 
-  --model-slab:      #2f3d31;
-  --model-wall:      #4a5a49;
-  --model-soil:      #403a2c;
+  --model-slab:      #2c2b28;
+  --model-wall:      #47453f;
+  --model-soil:      #3d372c;
 
   --lift-1: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 8px rgba(0, 0, 0, .2);
   --lift-2: 0 2px 4px rgba(0, 0, 0, .35), 0 12px 28px rgba(0, 0, 0, .3);
