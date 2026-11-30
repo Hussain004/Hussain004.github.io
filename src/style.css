@@ -1888,6 +1888,8 @@ kbd {
   text-transform: uppercase;
   color: var(--signal);
 }
+/* the tip is cream in dark mode, where lime vanishes, so it takes the light theme's olive */
+[data-theme='dark'] .robot-tip em { color: #3b5a12; }
 
 /* --------------------------------------------------------------------------
    18. Inline code
