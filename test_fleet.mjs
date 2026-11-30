@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { KINDS, makeRobot, stepRobot, collide, feet, wander, arrive } from './src/fleet.js'
+import { KINDS, makeRobot, stepRobot, collide, feet, wander, arrive, jump } from './src/fleet.js'
 
 const dt = 1 / 60
 const bounds = { x0: 0, y0: 0, x1: 900, y1: 260 }
@@ -71,6 +71,30 @@ for (const kind of Object.keys(KINDS)) {
   assert.ok(Math.abs(r.vz) < 1e-9)
 }
 
+// a jump leaves the ground, peaks near v^2 / 2g, lands, and cannot be repeated mid-air
+for (const kind of ['husky', 'jackal', 'spot', 'robomaster']) {
+  const r = makeRobot(kind, 400, 100, 0)
+  assert.ok(jump(r), `${kind} did not jump`)
+  let peak = 0
+  let midAir = false
+  for (let i = 0; i < 180; i++) {
+    stepRobot(r, { x: 0, y: 0 }, dt, bounds)
+    peak = Math.max(peak, r.z)
+    if (i === 5) midAir = jump(r)
+  }
+  const ideal = KINDS[kind].jump ** 2 / (2 * 1800)
+  assert.ok(Math.abs(peak - ideal) < ideal * .08, `${kind} peaked at ${peak.toFixed(0)}, expected about ${ideal.toFixed(0)}`)
+  assert.equal(midAir, false, `${kind} jumped mid-air`)
+  assert.equal(r.z, 0)
+}
+{
+  const q = makeRobot('quad', 400, 100, 0)
+  jump(q)
+  let peak = 0
+  for (let i = 0; i < 300; i++) { stepRobot(q, { x: 0, y: 0 }, dt, bounds); peak = Math.max(peak, q.z) }
+  assert.ok(peak > q.alt + 10 && Math.abs(q.z - q.alt) < 2, 'quadrotor did not hop and settle back to altitude')
+}
+
 // a light robot bounces off a heavy one, momentum is conserved, they separate
 {
   const a = makeRobot('robomaster', 100, 100, 0)
@@ -96,4 +120,4 @@ for (const kind of Object.keys(KINDS)) {
 // arrive slows down near the goal
 assert.ok(Math.hypot(...Object.values(arrive({ x: 0, y: 0 }, 10, 0))) < .2)
 
-console.log('ok  robots stay in bounds and under speed, wheels roll, mecanum strafes, feet stay planted, contacts conserve momentum')
+console.log('ok  robots stay in bounds and under speed, wheels roll, mecanum strafes, feet stay planted, jumps land, contacts conserve momentum')

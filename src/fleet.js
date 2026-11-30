@@ -16,18 +16,21 @@ export const KINDS = {
   husky: {
     name: 'Clearpath Husky', drive: 'skid',
     note: 'Skid steer. Heavy, so it is slow to get going.',
+    jump: 430,
     r: 50, mass: 50, vmax: 300, accel: 260, brake: 700, wmax: 2.2, alpha: 6, steer: 4,
     grip: 10, track: 56, wheelR: 16.5,
   },
   jackal: {
     name: 'Clearpath Jackal', drive: 'skid',
     note: 'Skid steer. Light and quick to turn.',
+    jump: 600,
     r: 33, mass: 17, vmax: 430, accel: 650, brake: 1200, wmax: 4.2, alpha: 16, steer: 6,
     grip: 12, track: 44, wheelR: 11.5,
   },
   spot: {
     name: 'Boston Dynamics Spot', drive: 'legs',
     note: 'Trot gait. Diagonal legs swing together and planted feet do not slide.',
+    jump: 680,
     r: 42, mass: 32, vmax: 320, accel: 520, brake: 900, wmax: 2.8, alpha: 9, steer: 3.5,
     lateral: .45, lift: 9,
     // hip positions in the body frame, [forward, right], in the order FL FR RL RR
@@ -36,12 +39,14 @@ export const KINDS = {
   robomaster: {
     name: 'DJI RoboMaster EP', drive: 'mecanum',
     note: 'Mecanum wheels, so it strafes without turning. The base under Hive-Nav.',
+    jump: 540,
     r: 27, mass: 3.3, vmax: 400, accel: 1100, brake: 1600, wmax: 4.5, alpha: 14, steer: 1.6,
     wheelR: 8.5, lxy: 32,
   },
   quad: {
     name: 'Quadrotor', drive: 'air',
     note: 'Tilts into its acceleration and holds altitude. Flies over everything.',
+    jump: 420,
     r: 30, mass: 1.4, vmax: 520, accel: 900, brake: 900, wmax: 3, alpha: 8, resp: 2.6,
     alt: 34,
   },
@@ -272,6 +277,18 @@ export function feet(r) {
   })
 }
 
+/* A jump is an upward kick. Ground robots need the ground under them, so
+   there is no double jump. The quadrotor kicks up and its altitude hold
+   pulls it back down. Returns true if the robot left the ground. */
+export function jump(r) {
+  if (r.held) return false
+  if (r.spec.drive === 'air') { r.vz += r.spec.jump; return true }
+  if (r.z > .5 || r.vz !== 0) return false
+  r.vz = r.spec.jump
+  r.z = .6
+  return true
+}
+
 /* --- Robot to robot contact -------------------------------------------------
    Circles with mass-weighted impulses. Ground robots only meet ground robots,
    and the quadrotor flies over all of them. Returns contact points. */
@@ -332,7 +349,8 @@ export function wander(r, b, dt, rnd = Math.random) {
   if (d < 14 || ai.clock > 7) {
     ai.wait -= dt
     if (ai.wait <= 0) {
-      const m = r.spec.r + 8
+      // keep clear of the walls, so the border only shows on a real bump
+      const m = r.spec.r + 20
       for (let tries = 0; tries < 6; tries++) {
         ai.tx = b.x0 + m + rnd() * Math.max(1, b.x1 - b.x0 - 2 * m)
         ai.ty = b.y0 + m + rnd() * Math.max(1, b.y1 - b.y0 - 2 * m)

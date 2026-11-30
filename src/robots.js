@@ -21,15 +21,15 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight,
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, CircleGeometry, PlaneGeometry,
   RingGeometry, MeshStandardMaterial, MeshBasicMaterial, ShadowMaterial, ShaderMaterial,
-  InstancedMesh, InstancedBufferAttribute, CanvasTexture, Matrix4, Vector2, Vector3,
+  InstancedMesh, InstancedBufferAttribute, CanvasTexture, Matrix4, Vector2, Vector3, Vector4,
   Quaternion, Plane, Raycaster, Color, DoubleSide, DynamicDrawUsage,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { KINDS, makeRobot, stepRobot, collide, wander, arrive, feet, clamp, wrap } from './fleet.js'
+import { KINDS, makeRobot, stepRobot, collide, wander, arrive, feet, jump, clamp, wrap } from './fleet.js'
 
 const LEAN = .62          // how far each model leans toward the reader on the flat page
 const P_FLAT = 1600       // perspective distance while the page is flat
-const MARGIN = { x: 60, top: 90, bottom: 50 }   // canvas overhang around the floor
+const MARGIN = { x: 60, top: 90, bottom: 75 }   // canvas overhang around the floor
 const TRACK_LIFE = 14
 const STOPS = [
   ['top', 'Start'], ['questions', 'Questions'], ['research', 'Research'], ['publications', 'Publications'],
@@ -406,6 +406,91 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     ring.m.visible = true
   }
 
+  /* --- world border -----------------------------------------------------------
+     A translucent striped wall, like the edge of a Minecraft world. Each edge
+     is one quad. It fades in near any robot that comes close to that edge
+     and is brightest right beside it. On the flat page the walls lean
+     outward, the same trick as the models, so they read from above. */
+  const WALL_H = 110
+  const wallGeo = new PlaneGeometry(1, WALL_H)
+  wallGeo.translate(0, WALL_H / 2, 0)
+  const wallTime = { value: 0 }
+  const wallColor = { value: new Color('#2f9bff') }
+  const WALL_VERT = `
+    uniform float uLen;
+    varying vec2 vBase;
+    varying float vH, vS;
+    void main() {
+      vH = position.y / ${WALL_H}.0;
+      vS = position.x * uLen + position.y;
+      vBase = (modelMatrix * vec4(position.x, 0.0, 0.0, 1.0)).xz;
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+    }`
+  const WALL_FRAG = `
+    uniform vec4 uBots[6];
+    uniform float uTime;
+    uniform vec3 uColor;
+    varying vec2 vBase;
+    varying float vH, vS;
+    void main() {
+      float a = 0.0;
+      for (int i = 0; i < 6; i++) {
+        vec4 b = uBots[i];
+        a = max(a, b.z * (1.0 - smoothstep(30.0, 230.0, distance(vBase, b.xy))));
+      }
+      float stripe = step(0.5, fract(vS / 24.0 - uTime * 0.4));
+      float alpha = a * (0.14 + 0.36 * stripe) * (1.0 - smoothstep(0.5, 1.0, vH));
+      if (alpha < 0.004) discard;
+      gl_FragColor = vec4(uColor, alpha);
+      #include <colorspace_fragment>
+    }`
+
+  function makeWalls() {
+    return ['top', 'bottom', 'left', 'right'].map((side) => {
+      const mat = new ShaderMaterial({
+        transparent: true, depthWrite: false, side: DoubleSide,
+        uniforms: { uBots: { value: Array.from({ length: 6 }, () => new Vector4()) }, uLen: { value: 1 }, uTime: wallTime, uColor: wallColor },
+        vertexShader: WALL_VERT, fragmentShader: WALL_FRAG,
+      })
+      const mesh = new Mesh(wallGeo, mat)
+      if (side === 'left' || side === 'right') mesh.rotation.y = Math.PI / 2
+      const tilt = new Group()
+      tilt.add(mesh)
+      tilt.visible = false
+      scene.add(tilt)
+      return { side, tilt, mesh, mat }
+    })
+  }
+  const floorWalls = makeWalls()
+  const pageWalls = makeWalls()
+
+  /* near is how far out the wall starts to show. A driven robot sees it
+     coming, a wandering one only on contact. */
+  function setWalls(walls, b, bots) {
+    if (!b) return
+    for (const w of walls) {
+      const along = w.side === 'top' || w.side === 'bottom'
+      w.mesh.scale.x = along ? b.x1 - b.x0 : b.y1 - b.y0
+      w.mat.uniforms.uLen.value = w.mesh.scale.x
+      if (w.side === 'top') { w.tilt.position.set((b.x0 + b.x1) / 2, 0, b.y0); w.tilt.rotation.set(-lean, 0, 0) }
+      if (w.side === 'bottom') { w.tilt.position.set((b.x0 + b.x1) / 2, 0, b.y1); w.tilt.rotation.set(lean, 0, 0) }
+      if (w.side === 'left') { w.tilt.position.set(b.x0, 0, (b.y0 + b.y1) / 2); w.tilt.rotation.set(0, 0, lean * .8) }
+      if (w.side === 'right') { w.tilt.position.set(b.x1, 0, (b.y0 + b.y1) / 2); w.tilt.rotation.set(0, 0, -lean * .8) }
+      let any = false
+      w.mat.uniforms.uBots.value.forEach((v, i) => {
+        const r = bots[i]
+        if (!r) { v.set(0, 0, 0, 0); return }
+        const m = r.spec.r * .7
+        const d = { top: r.y - b.y0, bottom: b.y1 - r.y, left: r.x - b.x0, right: b.x1 - r.x }[w.side] - m
+        const near = r === driven ? 160 : 26
+        const p = clamp(1 - d / near, 0, 1)
+        v.set(r.x, r.y, p, 0)
+        any ||= p > .01
+      })
+      w.tilt.visible = any
+    }
+  }
+
   /* --- the fleet ------------------------------------------------------------------- */
   const narrow = floor.clientWidth < 560
   const order = narrow ? ['robomaster', 'spot', 'quad'] : ['husky', 'robomaster', 'spot', 'quad', 'jackal']
@@ -570,11 +655,13 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     <p class="hud-prompt-wrap" aria-live="polite"><button class="hud-prompt" type="button" data-prompt hidden><kbd>Enter</kbd><span data-label></span></button></p>
     <p class="hud-keys">
       <span class="hud-fine"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive. Hold the mouse to steer.
-      <kbd>Space</kbd> brakes. <kbd>C</kbd> <span data-cam>chase camera</span>.</span>
+      <kbd>Space</kbd> jumps. <kbd>Shift</kbd> brakes. <kbd>C</kbd> <span data-cam>chase camera</span>.</span>
       <span class="hud-coarse">Hold anywhere to steer toward your finger.</span>
-    </p>`
+    </p>
+    <button class="hud-jump" type="button" data-jump>Jump</button>`
   const H$ = (sel) => hud.querySelector(sel)
   H$('[data-exit]').addEventListener('click', () => exitDrive())
+  H$('[data-jump]').addEventListener('click', (e) => { if (driven && !trans) jump(driven); if (e.detail) e.currentTarget.blur() })
   H$('[data-prompt]').addEventListener('click', () => zone?.act())
 
   function buildStops() {
@@ -712,6 +799,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
 
   let grab = null
   let lastTap = { r: null, t: 0 }
+  let hop = 0
 
   function onDown(e) {
     if (driving) {
@@ -728,6 +816,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     e.preventDefault()
     const now = performance.now()
     if (lastTap.r === r && now - lastTap.t < 400) {
+      clearTimeout(hop)
       lastTap = { r: null, t: 0 }
       grab = null
       r.held = null
@@ -761,7 +850,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     const r = pick(e.clientX, e.clientY)
     html.style.cursor = r ? 'grab' : ''
     if (!r) { tip.hidden = true; return }
-    tip.innerHTML = `<b>${r.spec.name}</b><span>${r.spec.note}</span><em>Drag to throw. Double-click to drive.</em>`
+    tip.innerHTML = `<b>${r.spec.name}</b><span>${r.spec.note}</span><em>Click to jump. Drag to throw. Double-click to drive.</em>`
     tip.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - 280)}px, ${e.clientY + 18}px)`
     tip.hidden = false
   }
@@ -769,17 +858,25 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
   function onUp(e) {
     if (steer && e.pointerId === steer.id) steer = null
     if (!grab) return
-    grab.r.held = null
+    const r = grab.r
+    // a click that never became a drag is a hop, unless a second click makes it a drive
+    if (!grab.lifted) { clearTimeout(hop); hop = setTimeout(() => { jump(r); wake() }, 280) }
+    r.held = null
     grab = null
     html.style.cursor = ''
   }
 
-  const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'brake' }
+  const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ShiftLeft: 'brake', ShiftRight: 'brake' }
   function onKey(e) {
     if (!driving || trans || document.querySelector('dialog[open]')) return
     const down = e.type === 'keydown'
     const onHud = e.target.closest?.('.drive-hud button')
-    if (KEYMAP[e.code] && !(onHud && e.code === 'Space')) {
+    if (e.code === 'Space' && !onHud) {
+      e.preventDefault()
+      if (down && !e.repeat) jump(driven)
+      return
+    }
+    if (KEYMAP[e.code]) {
       keys[KEYMAP[e.code]] = down ? 1 : 0
       e.preventDefault()
       return
@@ -952,6 +1049,9 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     sun.position.copy(sun.target.position).add(SUN_DIR)
     shadowPlane.position.set(fx, 0, fy)
     trackMat.uniforms.uTime.value = clock
+    wallTime.value = clock
+    setWalls(floorWalls, floorBox, robots.filter((r) => r !== driven && !r.home))
+    setWalls(pageWalls, worldBox, robots.filter((r) => r === driven || r.home))
     for (const r of robots) draw(r, models.get(r), dt)
     renderer.render(scene, camera)
   }
@@ -991,6 +1091,7 @@ export function createRobots(canvas, { floor, world, hud, button, reduced = fals
     const dark = html.dataset.theme === 'dark'
     trackMat.uniforms.uColor.value.set(ink)
     trackMat.uniforms.uAlpha.value = dark ? .2 : .14
+    wallColor.value.set(dark ? '#59c3ff' : '#2f9bff')
     shadowPlane.material.color.set(dark ? '#000000' : ink)
     shadowPlane.material.opacity = dark ? .35 : .16
     for (const m of models.values()) m.blob.material.color.set(dark ? '#000000' : ink)

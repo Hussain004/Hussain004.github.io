@@ -1844,9 +1844,26 @@ kbd {
   text-align: center;
 }
 .hud-coarse { display: none; }
+/* a thumb button for phones, where there is no Space bar */
+.hud-jump {
+  display: none;
+  position: absolute;
+  right: 1rem;
+  bottom: 5.4rem;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: var(--signal);
+  color: #14231b;
+  font-weight: 700;
+  box-shadow: var(--lift-3);
+  touch-action: manipulation;
+}
+.hud-jump:active { transform: scale(.94); }
 @media (pointer: coarse) {
   .hud-fine { display: none; }
   .hud-coarse { display: inline; }
+  .hud-jump { display: block; }
 }
 @media (max-width: 700px) {
   .hud-who { right: 6.5rem; max-width: none; padding: .6rem .8rem; }
