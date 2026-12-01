@@ -70,6 +70,12 @@ button { font: 500 13px var(--font-ui); color: var(--ink); background: var(--kno
 button:hover { border-color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.modes { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--panel); }
+.modes a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 4px 12px; border-radius: 6px; }
+.modes a:hover { color: var(--ink); }
+.modes a[aria-current="page"] { background: var(--accent); color: var(--panel); }
+.modes a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch { display: inline-flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; }
 .switch .tr { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--line); border: 1px solid var(--knob-edge); transition: background 0.15s; }
 .switch .tr::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
@@ -101,7 +107,7 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
 
 <div class="wrap">
   <header>
-    <div class="top"><h1>Designette digital filter</h1><button id="theme" class="switch" type="button" role="switch" aria-checked="false"><span>Dark mode</span><span class="tr" aria-hidden="true"></span></button></div>
+    <div class="top"><h1>Designette digital filter</h1><div class="right"><nav class="modes" aria-label="Mode"><a href="/designette/" aria-current="page">Filter bench</a><a href="/designette/variable-r/">Variable resistor</a></nav><button id="theme" class="switch" type="button" role="switch" aria-checked="false"><span>Dark mode</span><span class="tr" aria-hidden="true"></span></button></div></div>
     <p class="sub">Square wave into a 12-bit ADC at 10 kHz, a Butterworth filter of adjustable order (Tustin biquads), then the 8-bit DAC. Same maths as <code>designette.c</code>. Drag a knob up or down, scroll over it, use the arrow keys, or type a value. Double-click a knob to reset it.</p>
     <p id="check" hidden>Self-check failed. See the browser console.</p>
   </header>

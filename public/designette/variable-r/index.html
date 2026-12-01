@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="description" content="Variable resistor mode of the Designette filter bench: one knob sets both a first-order analog RC filter and a first-order digital filter, shown on a 3D breadboard and a scope.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Designette Variable Resistor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+} }
+</script>
+<style>
+/* Same look as /designette/: knob strip, dark instrument screens, readouts. Adds a 3D bench and plain-language notes. */
+:root {
+  --font-ui: "Google Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bg: #e8ebf0; --panel: #f6f7f9; --ink: #171d29; --muted: #566074; --line: #ccd2dc;
+  --knob: #e2e6ed; --knob-edge: #aeb6c4; --accent: #2f5fe0; --stage: #d9dee6; --floor: #aab1bc;
+  --screen: #0f151d; --screen-grid: #242e3b; --screen-ink: #9aa7b8;
+  --sig-in: #f2b632; --sig-ana: #6fa0ff; --sig-out: #ff6a5a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1016; --panel: #151b24; --ink: #e7ebf2; --muted: #98a3b6; --line: #27303d;
+    --knob: #222b38; --knob-edge: #3b4759; --accent: #7ba0ff; --stage: #0f141b; --floor: #1b212b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1016; --panel: #151b24; --ink: #e7ebf2; --muted: #98a3b6; --line: #27303d;
+  --knob: #222b38; --knob-edge: #3b4759; --accent: #7ba0ff; --stage: #0f141b; --floor: #1b212b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 14px/1.5 var(--font-ui);
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.sub { margin: 4px 0 0; color: var(--muted); max-width: 72ch; }
+h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+h2 .note { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.key::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: var(--c); }
+.key.in { --c: var(--sig-in); } .key.ana { --c: var(--sig-ana); } .key.out { --c: var(--sig-out); }
+a { color: var(--accent); }
+
+.modes { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--panel); }
+.modes a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 4px 12px; border-radius: 6px; }
+.modes a:hover { color: var(--ink); }
+.modes a[aria-current="page"] { background: var(--accent); color: var(--panel); }
+.modes a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cell { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.knob { width: 96px; height: 96px; cursor: ns-resize; touch-action: none; border-radius: 50%; outline: none; }
+.knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.knob .trk { fill: none; stroke: var(--line); stroke-width: 5; stroke-linecap: round; }
+.knob .val { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.knob .cap { fill: var(--knob); stroke: var(--knob-edge); stroke-width: 1.5; }
+.knob .ptr { stroke: var(--ink); stroke-width: 3.5; stroke-linecap: round; }
+.cell label { font-weight: 500; text-align: center; }
+.hint { color: var(--muted); font-size: 12px; text-align: center; }
+.hint:empty { display: none; }
+.num { display: flex; align-items: baseline; gap: 4px; }
+.num input { width: 6.4em; text-align: right; font: 500 15px var(--font-num); color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 2px 2px; border-radius: 0; -moz-appearance: textfield; }
+.num input::-webkit-outer-spin-button, .num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.num input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-bottom-color: transparent; }
+.unit { color: var(--muted); font: 400 13px var(--font-num); min-width: 1.6em; }
+.tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.board { display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: baseline; }
+.board .lab { color: var(--ink); font-weight: 500; font-size: 13px; }
+button { font: 500 13px var(--font-ui); color: var(--ink); background: var(--knob); border: 1px solid var(--knob-edge); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.switch { display: inline-flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; }
+.switch .tr { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--line); border: 1px solid var(--knob-edge); transition: background 0.15s; }
+.switch .tr::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+.switch[aria-checked="true"] .tr { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked="true"] .tr::after { transform: translateX(16px); background: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .switch .tr, .switch .tr::after { transition: none; } }
+
+/* 3D bench */
+.stage { position: relative; height: 460px; border-radius: 10px; overflow: hidden; background: var(--stage); border: 1px solid var(--line); }
+.stage canvas { display: block; }
+.stage .labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.lbl { pointer-events: auto; font: 500 12px var(--font-ui); padding: 2px 8px; border-radius: 999px; color: #f3f5f8; background: rgba(15, 21, 29, 0.78); border: 1px solid rgba(255, 255, 255, 0.18); white-space: nowrap; cursor: pointer; }
+.lbl:hover, .lbl.on { background: var(--accent); border-color: var(--accent); }
+.lbl.pin { font: 500 10px var(--font-num); padding: 1px 5px; cursor: default; background: rgba(15, 21, 29, 0.6); }
+.info { position: absolute; z-index: 2; left: 12px; bottom: 12px; max-width: min(380px, calc(100% - 24px)); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font-size: 13px; }
+.info h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.info p { margin: 0; color: var(--muted); }
+.info p + p { margin-top: 6px; }
+.info .x { position: absolute; top: 6px; right: 6px; padding: 0 7px; font-size: 15px; line-height: 22px; background: transparent; border: 0; color: var(--muted); }
+.stage-help { position: absolute; z-index: 2; right: 12px; top: 10px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 3px 9px; border-radius: 6px; }
+.fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+
+.screen { display: block; width: 100%; background: var(--screen); border-radius: 8px; }
+#scope { height: 300px; }
+#resp, #bars { height: 250px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.pair > div, .pair > section { min-width: 0; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 20px; }
+.stat .k { display: block; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.stat .v { font: 500 20px var(--font-num); font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
+.coef { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-space: pre; }
+.foot { color: var(--muted); font-size: 12px; max-width: 90ch; margin: 0; }
+#check { color: #c0392b; font-weight: 600; }
+
+.how ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.how li::marker { color: var(--muted); font-family: var(--font-num); }
+.how p { margin: 0 0 8px; }
+
+@media (max-width: 720px) {
+  .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+  #scope { height: 240px; }
+  .stage { height: 380px; }
+  .coef { grid-template-columns: minmax(0, 1fr); }
+  .stage-help { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <h1>Designette variable resistor</h1>
+      <div class="right">
+        <nav class="modes" aria-label="Mode"><a href="/designette/">Filter bench</a><a href="/designette/variable-r/" aria-current="page">Variable resistor</a></nav>
+        <button id="theme" class="switch" type="button" role="switch" aria-checked="false"><span>Dark mode</span><span class="tr" aria-hidden="true"></span></button>
+      </div>
+    </div>
+    <p class="sub">One knob sets two filters at once: a first-order analog RC filter on the breadboard, and a first-order digital filter inside the microcontroller. Both should give the same cutoff, so their traces should match on the scope. Same maths as <code>designette_1st_varR.c</code>.</p>
+    <p id="check" hidden>Self-check failed. See the browser console.</p>
+  </header>
+
+  <section class="panel" aria-label="Controls">
+    <div class="knobs" id="knobs"></div>
+    <div class="tools">
+      <div class="board" aria-label="Board values">
+        <span class="lab">Board values</span>
+        <span class="num"><label for="b-rf">R fixed</label>&nbsp;<input id="b-rf" type="number" min="100" max="10000" step="any" inputmode="decimal"><span class="unit">&Omega;</span></span>
+        <span class="num"><label for="b-rp">Pot</label>&nbsp;<input id="b-rp" type="number" min="1000" max="100000" step="any" inputmode="decimal"><span class="unit">&Omega;</span></span>
+        <span class="num"><label for="b-c">C</label>&nbsp;<input id="b-c" type="number" min="1" max="10000" step="any" inputmode="decimal"><span class="unit">nF</span></span>
+      </div>
+      <button id="reset" type="button">Reset all</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Readouts">
+    <div class="stats">
+      <div class="stat"><span class="k">Wiper voltage (PE2)</span><span class="v" id="s-vw">-</span></div>
+      <div class="stat"><span class="k">ADC reading</span><span class="v" id="s-code">-</span></div>
+      <div class="stat"><span class="k">R, real circuit</span><span class="v" id="s-ra">-</span></div>
+      <div class="stat"><span class="k">R, as the code sees it</span><span class="v" id="s-rm">-</span></div>
+      <div class="stat"><span class="k">Analog cutoff</span><span class="v" id="s-fa">-</span></div>
+      <div class="stat"><span class="k">Digital cutoff</span><span class="v" id="s-fd">-</span></div>
+      <div class="stat"><span class="k">THD analog / digital</span><span class="v" id="s-thd">-</span></div>
+      <div class="stat"><span class="k">Largest gap on scope</span><span class="v" id="s-gap">-</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Scope <span class="note">volts against time in ms, triggered on the rising edge</span> <span class="key in">PF2 square</span> <span class="key ana">analog RC output</span> <span class="key out">digital output (DAC)</span></h2>
+    <canvas id="scope" class="screen" role="img" aria-label="Oscilloscope view of the input square wave, the analog RC output and the digital filter output"></canvas>
+  </section>
+
+  <div class="pair">
+    <section>
+      <h2>Filter response <span class="note">gain in dB, log frequency</span> <span class="key ana">analog</span> <span class="key out">digital</span></h2>
+      <canvas id="resp" class="screen" role="img" aria-label="Gain of the analog and digital filters against frequency"></canvas>
+    </section>
+    <section>
+      <h2>Harmonics <span class="note">peak volts by harmonic number</span> <span class="key in">in</span> <span class="key ana">analog</span> <span class="key out">digital</span></h2>
+      <canvas id="bars" class="screen" role="img" aria-label="Bar chart of harmonic amplitudes at the input and after each filter"></canvas>
+    </section>
+  </div>
+
+  <section>
+    <h2>Breadboard in 3D <span class="note">wires glow with their voltage; the moving dots are the current charging and discharging the capacitor (slow motion: one input period every 2 s)</span></h2>
+    <div class="stage" id="stage">
+      <div class="fallback" id="fallback">Loading the 3D view&hellip;</div>
+      <span class="stage-help">Drag to orbit, scroll to zoom. Drag the pot knob up or down to turn it. Click a part to learn what it does.</span>
+      <div class="info" id="info" role="status" aria-live="polite">
+        <button class="x" id="info-x" type="button" aria-label="Close">&times;</button>
+        <h3 id="info-h">Click a part</h3>
+        <div id="info-b"><p>Click any labelled part on the breadboard to see what it does in plain words.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel coef" aria-label="Firmware values">
+    <div>
+      <h2>Firmware values <span class="note">paste into <code>designette_1st_varR.c</code></span></h2>
+      <pre id="coef"></pre>
+    </div>
+    <button id="copy" type="button">Copy</button>
+  </section>
+
+  <p class="foot">The analog trace is the exact RC charge and discharge curve. The digital trace is the sampled simulation of the firmware: the ADC sees each PF2 edge on the next 100&nbsp;&micro;s tick, so the digital trace runs about half a sample behind, and it also shows the 8-bit DAC steps. Tustin without prewarping makes the digital cutoff a little lower than the analog one from about 500&nbsp;Hz upward (7&nbsp;% at 1.5&nbsp;kHz). The firmware smooths the knob reading over about 10&nbsp;ms; this page shows the settled result.</p>
+
+  <section class="panel how" aria-label="How it works">
+    <h2>How it works</h2>
+    <ol>
+      <li>PF2 makes the square wave. It goes to two places: into the analog RC filter, and into PE3, where the ADC reads it 10&nbsp;000 times a second.</li>
+      <li>The knob turns a <b>dual pot</b>: two identical pots on one shaft. The back half (gang A) is the R of the analog filter, together with the fixed resistor.</li>
+      <li>The microcontroller cannot measure resistance, only voltage. So the front half (gang B) is wired between 3.3&nbsp;V and ground. Its middle pin gives 0 to 3.3&nbsp;V, depending on where the knob is, and PE2 reads that as a number from 0 to 4095.</li>
+      <li>Both halves sit at the same position, so the code works out the filter R from that number: R = R<sub>fixed</sub> + (reading / 4095) &times; R<sub>pot</sub>.</li>
+      <li>From R it computes the cutoff and two weights, c0 and d1, then runs one line every 100&nbsp;&micro;s: y[n] = c0&middot;x[n] + c0&middot;x[n&minus;1] &minus; d1&middot;y[n&minus;1].</li>
+      <li>PB0 to PB7 send y as an 8-bit number to the R-2R DAC, which turns it back into a voltage for the scope.</li>
+    </ol>
+  </section>
+</div>
+
+<script id="dsp">
+/* ---- DSP core: no DOM. Same maths as designette_1st_varR.c ---- */
+const FS = 10000, VHI = 3.3, NYQ = FS / 2, K = 2 * FS;
+
+function model(p) {                         // p = { pos 0..1, mis %, RF ohm, RP ohm, C farad }
+  const code = Math.round(p.pos * 4095), vW = p.pos * VHI;               // gang B wiper -> PE2 -> ADC
+  const Rm = p.RF + code / 4095 * p.RP;                                    // R as the firmware computes it
+  const Ra = p.RF + p.pos * p.RP * (1 + p.mis / 100);                      // R of the real analog filter (gang A)
+  const wn = 1 / (Rm * p.C), inv = 1 / (K + wn), c0 = wn * inv, d1 = (wn - K) * inv;
+  const fcA = 1 / (2 * Math.PI * Ra * p.C), fcSet = 1 / (2 * Math.PI * Rm * p.C);
+  const fcD = FS / Math.PI * Math.atan(Math.PI * fcSet / FS);             // Tustin warping, no prewarp
+  return { code, vW, Rm, Ra, c0, d1, tauA: Ra * p.C, tauD: Rm * p.C, fcA, fcSet, fcD };
+}
+
+const gainA = (m, f) => 1 / Math.hypot(1, f / m.fcA);
+function gainD(m, f) {                       // |c0 (1 + z^-1) / (1 + d1 z^-1)| on the unit circle
+  const w = 2 * Math.PI * f / FS, c = Math.cos(w), s = Math.sin(w);
+  return m.c0 * Math.hypot(1 + c, s) / Math.hypot(1 + m.d1 * c, m.d1 * s);
+}
+
+const sqAt = (t, f0, D) => { const u = ((t * f0) % 1 + 1) % 1; return u < D ? 1 : 0; };
+
+function analogAt(m, t, f0, D) {             // exact periodic steady state of the RC; t = 0 is a rising edge
+  const T = 1 / f0, tau = m.tauA, a = Math.exp(-D * T / tau), b = Math.exp(-(1 - D) * T / tau);
+  const L = VHI * (1 - a) * b / (1 - a * b), H = VHI + (L - VHI) * a;     // voltage at the rising and falling edges
+  const u = ((t % T) + T) % T;
+  return u < D * T ? VHI + (L - VHI) * Math.exp(-u / tau) : H * Math.exp(-(u - D * T) / tau);
+}
+
+function simulate(m, f0, D) {                // the ISR: ADC (0 or 4095) -> y = c0(x + x1) - d1*y1 -> DAC code
+  const W = Math.min(0.2, Math.max(4 / f0, 0.002)), nShow = Math.round(W * FS);
+  const warmN = Math.ceil(Math.min(3, Math.max(0.05, 12 * m.tauD)) * FS);
+  let x1 = D * 4095, y1 = D * 4095, clip = 0, gap = 0;
+  const codes = new Array(nShow);
+  for (let n = -warmN; n < nShow; n++) {
+    const t = n / FS, x = sqAt(t - 1e-9, f0, D) * 4095;                   // an edge at this tick is seen on the next one
+    const y = m.c0 * (x + x1) - m.d1 * y1;
+    x1 = x; y1 = y;
+    if (n >= 0) {
+      const c = Math.floor(y / 16), k = c < 0 ? 0 : c > 255 ? 255 : c;
+      if (k !== c) clip++;
+      codes[n] = k;
+      gap = Math.max(gap, Math.abs(analogAt(m, t, f0, D) - k / 256 * VHI));
+    }
+  }
+  return { codes, W, clipPct: 100 * clip / nShow, gap };
+}
+
+function harmonics(m, f0, D) {
+  const out = [];
+  for (let k = 1; k * f0 < NYQ; k++) {
+    const inA = 2 * VHI / (Math.PI * k) * Math.abs(Math.sin(Math.PI * k * D));
+    out.push({ k, f: k * f0, inA, aA: inA * gainA(m, k * f0), dA: inA * gainD(m, k * f0) });
+  }
+  return out;
+}
+const thd = (h, key) => 100 * Math.hypot(0, ...h.slice(1).map(x => x[key])) / h[0][key];
+
+const DEF_BOARD = { RF: 1000, RP: 20000, C: 100e-9 };
+function selfTest() {
+  const bad = [], chk = (c, msg) => { if (!c) bad.push(msg); };
+  const p = Object.assign({ pos: 3054 / 4095, mis: 0 }, DEF_BOARD), m = model(p);
+  chk(m.code === 3054 && Math.abs(m.Rm - 15915.75) < 0.01, "knob 3054 should give R = 15915.75 ohm (designette_1st_varR.c)");
+  chk(Math.abs(m.c0 - 1 / (1 + K * m.Rm * p.C)) < 1e-12 && Math.abs(2 * m.c0 / (1 + m.d1) - 1) < 1e-12, "c0/d1 or DC gain wrong");
+  chk(Math.abs(gainD(m, m.fcD) - Math.SQRT1_2) < 1e-6, "digital gain at its cutoff should be -3 dB");
+  chk(Math.abs(m.fcA - 100) < 0.05, "knob 3054 should put the analog cutoff at 100 Hz");
+  let s = 0; for (let i = 0; i < 4000; i++) s += analogAt(m, i / 4000 / 100, 100, 0.3);
+  chk(Math.abs(s / 4000 - 0.3 * VHI) < 0.01, "analog average should equal duty x 3.3 V");
+  const S = simulate(m, 100, 0.5);
+  chk(S.clipPct === 0 && S.gap < 0.2, "at 100 Hz the digital trace should stay within 0.2 V of the analog one");
+  return bad;
+}
+</script>
+
+<script>
+/* ---- UI ---- */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const KNOBS = [
+  { id: "pos",  label: "Pot knob",        unit: "%",  min: 0,   max: 100,  log: false, def: 74.6, dec: 1 },
+  { id: "f0",   label: "Input frequency", unit: "Hz", min: 20,  max: 1000, log: true,  def: 100,  dec: 1 },
+  { id: "duty", label: "Duty cycle",      unit: "%",  min: 5,   max: 95,   log: false, def: 50,   dec: 1 },
+  { id: "mis",  label: "Gang mismatch",   unit: "%",  min: -20, max: 20,   log: false, def: 0,    dec: 1 },
+];
+const BOARD = [
+  { id: "rf", key: "RF", min: 100,  max: 10000,  def: 1000,  dec: 0, scale: 1 },
+  { id: "rp", key: "RP", min: 1000, max: 100000, def: 20000, dec: 0, scale: 1 },
+  { id: "c",  key: "C",  min: 1,    max: 10000,  def: 100,   dec: 1, scale: 1e-9 },
+];
+const st = {}, setters = {}, board = {};
+const A0 = -135, SWEEP = 270;
+const pt = (r, deg) => [50 + r * Math.sin(deg * Math.PI / 180), 50 - r * Math.cos(deg * Math.PI / 180)];
+const arc = (r, d0, d1) => { const [x0, y0] = pt(r, d0), [x1, y1] = pt(r, d1); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+
+function makeKnob(c) {
+  const cell = document.createElement("div");
+  cell.className = "cell";
+  cell.innerHTML = `<svg class="knob" viewBox="0 0 100 100" role="slider" tabindex="0" aria-label="${c.label}" aria-valuemin="${c.min}" aria-valuemax="${c.max}">
+      <path class="trk" d="${arc(42, A0, A0 + SWEEP)}"/><path class="val"/><circle class="cap" cx="50" cy="50" r="30"/><line class="ptr"/></svg>
+    <label for="n-${c.id}">${c.label}</label>
+    <div class="num"><input id="n-${c.id}" type="number" step="any" min="${c.min}" max="${c.max}" inputmode="decimal"><span class="unit">${c.unit}</span></div>
+    <small class="hint" id="hint-${c.id}"></small>`;
+  document.getElementById("knobs").appendChild(cell);
+  const svg = cell.querySelector("svg"), val = svg.querySelector(".val"), ptr = svg.querySelector(".ptr"), inp = cell.querySelector("input");
+  const toNorm = v => c.log ? Math.log(v / c.min) / Math.log(c.max / c.min) : (v - c.min) / (c.max - c.min);
+  const fromNorm = n => c.log ? c.min * Math.pow(c.max / c.min, n) : c.min + n * (c.max - c.min);
+  function set(v) {
+    v = clamp(v, c.min, c.max); st[c.id] = v;
+    const n = toNorm(v), deg = A0 + SWEEP * n, [x0, y0] = pt(8, deg), [x1, y1] = pt(25, deg);
+    val.setAttribute("d", n > 0.001 ? arc(42, A0, deg) : "");
+    ptr.setAttribute("x1", x0); ptr.setAttribute("y1", y0); ptr.setAttribute("x2", x1); ptr.setAttribute("y2", y1);
+    svg.setAttribute("aria-valuenow", v.toFixed(c.dec)); svg.setAttribute("aria-valuetext", v.toFixed(c.dec) + " " + c.unit);
+    if (document.activeElement !== inp) inp.value = v.toFixed(c.dec);
+    schedule();
+  }
+  const nudge = dn => set(fromNorm(clamp(toNorm(st[c.id]) + dn, 0, 1)));
+  let drag = null;
+  svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); svg.focus(); drag = { y: e.clientY, n: toNorm(st[c.id]) }; e.preventDefault(); });
+  svg.addEventListener("pointermove", e => { if (drag) set(fromNorm(clamp(drag.n + (drag.y - e.clientY) / (e.shiftKey ? 700 : 220), 0, 1))); });
+  ["pointerup", "pointercancel"].forEach(t => svg.addEventListener(t, () => { drag = null; }));
+  svg.addEventListener("wheel", e => { e.preventDefault(); nudge((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.002 : 0.01)); }, { passive: false });
+  svg.addEventListener("dblclick", () => set(c.def));
+  svg.addEventListener("keydown", e => {
+    const s = e.shiftKey ? 0.002 : 0.01, mv = { ArrowUp: s, ArrowRight: s, ArrowDown: -s, ArrowLeft: -s, PageUp: 0.1, PageDown: -0.1 }[e.key];
+    if (mv !== undefined) { e.preventDefault(); nudge(mv); }
+    else if (e.key === "Home") { e.preventDefault(); set(c.min); }
+    else if (e.key === "End") { e.preventDefault(); set(c.max); }
+  });
+  inp.addEventListener("change", () => { const v = parseFloat(inp.value); set(isFinite(v) ? v : st[c.id]); inp.value = st[c.id].toFixed(c.dec); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  setters[c.id] = set; set(c.def);
+}
+
+function makeBoard(b) {
+  const inp = document.getElementById("b-" + b.id);
+  const set = v => { board[b.key] = clamp(v, b.min, b.max) * b.scale; inp.value = (board[b.key] / b.scale).toFixed(b.dec); schedule(); };
+  inp.addEventListener("change", () => { const v = parseFloat(inp.value); set(isFinite(v) ? v : board[b.key] / b.scale); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  setters["b-" + b.id] = set; set(b.def);
+}
+
+/* ---- drawing ---- */
+function setup(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d));
+  const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0);
+  return { c, w: r.width, h: r.height };
+}
+function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), q = raw / p; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * p; }
+const fmt = v => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(2).replace(/\.?0+$/, "");
+function frame(c, w, h, a, xt, yt) {
+  c.fillStyle = css("--screen"); c.fillRect(0, 0, w, h);
+  c.strokeStyle = css("--screen-grid"); c.lineWidth = 1; c.fillStyle = css("--screen-ink"); c.font = "11px " + css("--font-num");
+  c.textBaseline = "middle"; c.textAlign = "right";
+  for (const t of yt) { c.beginPath(); c.moveTo(a.x, Math.round(t.p) + 0.5); c.lineTo(a.x + a.w, Math.round(t.p) + 0.5); c.stroke(); c.fillText(t.l, a.x - 6, t.p); }
+  c.textBaseline = "top"; c.textAlign = "center";
+  for (const t of xt) { c.beginPath(); c.moveTo(Math.round(t.p) + 0.5, a.y); c.lineTo(Math.round(t.p) + 0.5, a.y + a.h); c.stroke(); c.fillText(t.l, t.p, a.y + a.h + 6); }
+}
+
+function drawScope(m, S, f0, D) {
+  const { c, w, h } = setup(document.getElementById("scope"));
+  const a = { x: 40, y: 10, w: w - 52, h: h - 36 }, VMIN = -0.2, VMAX = 3.6, W = S.W;
+  const X = t => a.x + t / W * a.w, Y = v => a.y + a.h * (1 - (v - VMIN) / (VMAX - VMIN));
+  const step = niceStep(W * 1000, 7), xt = [];
+  for (let t = 0; t <= W * 1000 + 1e-9; t += step) xt.push({ p: X(t / 1000), l: fmt(t) });
+  frame(c, w, h, a, xt, [0, 1, 2, 3].map(v => ({ p: Y(v), l: String(v) })));
+  c.save(); c.beginPath(); c.rect(a.x, a.y, a.w, a.h); c.clip(); c.lineJoin = "round";
+  c.strokeStyle = css("--sig-in"); c.globalAlpha = 0.8; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(0), Y(0));
+  const T = 1 / f0;
+  for (let k = 0; k * T < W; k++) { const t0 = k * T, t1 = t0 + D * T; c.lineTo(X(t0), Y(0)); c.lineTo(X(t0), Y(VHI)); c.lineTo(X(t1), Y(VHI)); c.lineTo(X(t1), Y(0)); }
+  c.lineTo(X(W), Y(0)); c.stroke(); c.globalAlpha = 1;
+  c.strokeStyle = css("--sig-ana"); c.lineWidth = 3; c.beginPath();
+  const N = Math.max(600, Math.round(a.w * 2));
+  for (let i = 0; i <= N; i++) { const t = W * i / N, y = Y(analogAt(m, t, f0, D)); if (i) c.lineTo(X(t), y); else c.moveTo(X(t), y); }
+  c.stroke();
+  c.strokeStyle = css("--sig-out"); c.lineWidth = 1.6; c.beginPath();
+  S.codes.forEach((code, i) => { const v = code / 256 * VHI, x0 = X(i / FS), x1 = X((i + 1) / FS); if (i) c.lineTo(x0, Y(v)); else c.moveTo(x0, Y(v)); c.lineTo(x1, Y(v)); });
+  c.stroke(); c.restore();
+}
+
+function drawResp(m, H) {
+  const { c, w, h } = setup(document.getElementById("resp"));
+  const a = { x: 40, y: 10, w: w - 52, h: h - 36 }, FMIN = 10, DBMIN = -40, DBMAX = 6;
+  const X = f => a.x + a.w * Math.log(f / FMIN) / Math.log(NYQ / FMIN), Y = db => a.y + a.h * (1 - (clamp(db, DBMIN, DBMAX) - DBMIN) / (DBMAX - DBMIN));
+  const xt = [[10, "10"], [20, "20"], [50, "50"], [100, "100"], [200, "200"], [500, "500"], [1000, "1k"], [2000, "2k"], [5000, "5k"]].map(([f, l]) => ({ p: X(f), l }));
+  frame(c, w, h, a, xt, [-40, -30, -20, -10, 0].map(v => ({ p: Y(v), l: String(v) })));
+  c.save(); c.beginPath(); c.rect(a.x - 1, a.y - 1, a.w + 2, a.h + 2); c.clip();
+  c.strokeStyle = css("--screen-grid"); c.lineWidth = 1;
+  for (const x of H) if (x.inA > 1e-6 && x.k <= 15) { c.beginPath(); c.moveTo(X(x.f), a.y); c.lineTo(X(x.f), a.y + a.h); c.stroke(); }
+  c.setLineDash([4, 4]); c.strokeStyle = css("--screen-ink"); c.beginPath(); c.moveTo(X(m.fcA), a.y); c.lineTo(X(m.fcA), a.y + a.h); c.stroke(); c.setLineDash([]);
+  const curve = (fn, col, lw, dash) => {
+    c.strokeStyle = col; c.lineWidth = lw; c.setLineDash(dash); c.beginPath();
+    for (let i = 0; i <= 400; i++) { const f = FMIN * Math.pow(NYQ / FMIN, i / 400), y = Y(20 * Math.log10(fn(f))); if (i) c.lineTo(X(f), y); else c.moveTo(X(f), y); }
+    c.stroke(); c.setLineDash([]);
+  };
+  curve(f => gainA(m, f), css("--sig-ana"), 3, []);
+  curve(f => gainD(m, f), css("--sig-out"), 1.8, [6, 4]);
+  c.fillStyle = css("--screen-ink"); c.font = "11px " + css("--font-num"); c.textAlign = "left"; c.textBaseline = "top";
+  c.fillText("fc", Math.min(X(m.fcA) + 4, a.x + a.w - 14), a.y + 2);
+  c.restore();
+}
+
+function drawBars(H) {
+  const { c, w, h } = setup(document.getElementById("bars"));
+  const a = { x: 40, y: 10, w: w - 52, h: h - 36 }, Kn = Math.min(H.length, 15), top = H[0].inA * 1.08;
+  const step = niceStep(top, 4), yt = [], X = k => a.x + a.w * (k - 0.5) / Kn, Y = v => a.y + a.h * (1 - v / top);
+  for (let v = 0; v <= top + 1e-9; v += step) yt.push({ p: Y(v), l: fmt(v) });
+  frame(c, w, h, a, [], yt);
+  const slot = a.w / Kn;
+  c.textAlign = "center"; c.textBaseline = "top";
+  for (let k = 1; k <= Kn; k++) {
+    const x = H[k - 1], bw = slot * 0.26;
+    c.fillStyle = css("--screen-ink"); c.fillText(String(k), X(k), a.y + a.h + 6);
+    c.fillStyle = css("--sig-in"); c.globalAlpha = 0.35; c.fillRect(X(k) - slot * 0.4, Y(x.inA), slot * 0.8, a.y + a.h - Y(x.inA));
+    c.globalAlpha = 1;
+    c.fillStyle = css("--sig-ana"); c.fillRect(X(k) - bw - 1, Y(x.aA), bw, a.y + a.h - Y(x.aA));
+    c.fillStyle = css("--sig-out"); c.fillRect(X(k) + 1, Y(x.dA), bw, a.y + a.h - Y(x.dA));
+  }
+}
+
+/* ---- render ---- */
+const kohm = r => r >= 1000 ? (r / 1000).toFixed(2) + " <small>k&Omega;</small>" : r.toFixed(0) + " <small>&Omega;</small>";
+const hz = f => f >= 1000 ? (f / 1000).toFixed(2) + " <small>kHz</small>" : f.toFixed(1) + " <small>Hz</small>";
+let pending = false, lastCoef = "";
+const listeners = [];
+function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
+function snapshot() {
+  const p = { pos: st.pos / 100, mis: st.mis, RF: board.RF, RP: board.RP, C: board.C }, m = model(p);
+  const f0 = st.f0, D = st.duty / 100, S = simulate(m, f0, D), H = harmonics(m, f0, D);
+  return { p, m, f0, D, S, H };
+}
+let snap = null;
+function render() {
+  if (st.pos === undefined || board.C === undefined) return;
+  snap = snapshot();
+  const { m, f0, D, S, H } = snap;
+  drawScope(m, S, f0, D); drawResp(m, H); drawBars(H);
+  const set = (id, html) => { document.getElementById(id).innerHTML = html; };
+  set("s-vw", m.vW.toFixed(2) + " <small>V</small>");
+  set("s-code", m.code + " <small>of 4095</small>");
+  set("s-ra", kohm(m.Ra)); set("s-rm", kohm(m.Rm));
+  set("s-fa", hz(m.fcA)); set("s-fd", hz(m.fcD));
+  set("s-thd", H.length > 1 ? `${Math.min(thd(H, "aA"), 999).toFixed(1)} / ${Math.min(thd(H, "dA"), 999).toFixed(1)} <small>%</small>` : "-");
+  set("s-gap", (S.gap * 1000).toFixed(0) + " <small>mV</small>");
+  document.getElementById("hint-pos").textContent = `R ${(m.Ra / 1000).toFixed(2)} kΩ, fc ${m.fcA.toFixed(0)} Hz`;
+  document.getElementById("hint-mis").textContent = st.mis === 0 ? "0 = both halves equal" : "analog R is off by " + st.mis.toFixed(1) + " %";
+  const f = v => v.toPrecision(7);
+  lastCoef = `#define C_F        ${board.C.toExponential(3)}f   /* ${(board.C * 1e9).toFixed(1)} nF */\n` +
+    `#define R_FIXED    ${board.RF.toFixed(1)}f\n#define R_POT      ${board.RP.toFixed(1)}f\n\n` +
+    `/* at this knob position the ISR computes:\n   knob = ${m.code}   R = ${m.Rm.toFixed(1)} ohm   fc = ${m.fcSet.toFixed(1)} Hz\n   c0 = ${f(m.c0)}   d1 = ${f(m.d1)} */`;
+  document.getElementById("coef").textContent = lastCoef;
+  listeners.forEach(fn => fn(snap));
+}
+
+/* ---- wire up ---- */
+const root = document.documentElement, tbtn = document.getElementById("theme"), THEME_KEY = "designette-theme";
+const sysDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const paintSwitch = () => tbtn.setAttribute("aria-checked", String(root.dataset.theme ? root.dataset.theme === "dark" : sysDark()));
+try { const t = localStorage.getItem(THEME_KEY); if (t === "light" || t === "dark") root.dataset.theme = t; } catch (_) {}
+paintSwitch();
+tbtn.addEventListener("click", () => {
+  const next = tbtn.getAttribute("aria-checked") === "true" ? "light" : "dark";
+  root.dataset.theme = next; paintSwitch();
+  try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintSwitch);
+
+BOARD.forEach(makeBoard);
+KNOBS.forEach(makeKnob);
+document.getElementById("reset").addEventListener("click", () => { KNOBS.forEach(k => setters[k.id](k.def)); BOARD.forEach(b => setters["b-" + b.id](b.def)); });
+document.getElementById("copy").addEventListener("click", async e => {
+  const pre = document.getElementById("coef"), b = e.currentTarget;
+  try { await navigator.clipboard.writeText(lastCoef); b.textContent = "Copied"; }
+  catch (_) { const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(pre); s.addRange(r); b.textContent = "Selected, press Ctrl+C"; }
+  setTimeout(() => { b.textContent = "Copy"; }, 1800);
+});
+new ResizeObserver(schedule).observe(document.querySelector(".wrap"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
+new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+const bad = selfTest();
+if (bad.length) { console.error("Self-check failed:", bad); document.getElementById("check").hidden = false; }
+render();
+
+/* hand-off to the 3D module */
+window.VR = {
+  get snap() { return snap; },
+  onRender(fn) { listeners.push(fn); if (snap) fn(snap); },
+  setPos(v) { setters.pos(v); },
+  get pos() { return st.pos; },
+  scope: document.getElementById("scope"),
+};
+</script>
+
+<script type="module">
+/* ---- 3D breadboard (three.js). The rest of the page works without it. ---- */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+
+const VR = window.VR, stage = document.getElementById("stage");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+const INFO = {
+  lp:   ["TM4C123 LaunchPad", ["The microcontroller board. PF2 makes the square wave. PE3 reads that square wave back through the ADC, 10 000 times a second. PE2 reads the knob. PB0 to PB7 send the filtered result to the DAC."]],
+  rf:   ["Fixed resistor (1 kΩ)", ["It sits in series with the pot. It stops R from reaching 0 Ω when the knob is turned fully down, so the cutoff cannot go above about 1.6 kHz."]],
+  pot:  ["Dual pot", ["Two identical pots on one shaft, so one knob turns both.", "Gang A (back) is part of the analog filter: its resistance adds to the fixed resistor.", "Gang B (front) is wired between 3.3 V and ground. Its middle pin (the wiper) gives a voltage that tells the microcontroller where the knob is. Drag the knob to turn it."]],
+  cap:  ["Capacitor", ["With R it makes the analog low-pass filter, fc = 1/(2πRC). It charges while the square wave is high and discharges while it is low. Its glow shows its voltage."]],
+  pe2:  ["Knob wire to PE2", ["Carries 0 to 3.3 V from the wiper of gang B. The ADC turns it into a number from 0 to 4095, and the code turns that number into R. No current flows here, so it has no moving dots."]],
+  pf2:  ["Square wave from PF2", ["The input signal. It feeds the analog filter, and a short jumper takes it back into PE3 so the ADC can sample it for the digital filter."]],
+  dac:  ["R-2R DAC", ["Turns the 8-bit number on PB0 to PB7 back into a voltage. A lit wire is a 1 bit, a dark wire is a 0 bit. PB7 (the heaviest bit) is worth half of full scale."]],
+  scope:["Oscilloscope", ["Channel 1 (blue) is the analog RC output. Channel 2 (red) is the digital filter output after the DAC. The screen shows the same traces as the scope below."]],
+};
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) { document.getElementById("fallback").textContent = "3D view needs WebGL, which this browser does not offer. The rest of the page works."; throw e; }
+document.getElementById("fallback").remove();
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+stage.prepend(renderer.domElement);
+renderer.domElement.setAttribute("role", "img");
+renderer.domElement.setAttribute("aria-label", "3D breadboard: LaunchPad, fixed resistor, dual pot, capacitor, R-2R DAC and an oscilloscope, wired as in designette_1st_varR.c");
+const labels = new CSS2DRenderer(); labels.domElement.className = "labels"; stage.appendChild(labels.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+camera.position.set(3, 12.5, 15.5);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(3, 0.3, 0.2); controls.enableDamping = true;
+controls.minDistance = 8; controls.maxDistance = 55; controls.maxPolarAngle = Math.PI * 0.47;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4250, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(6, 22, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 60 });
+scene.add(sun);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.05 }, o));
+function add(geo, material, x, y, z, key, parent = scene) {
+  const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  if (key) m.userData.key = key; parent.add(m); return m;
+}
+function canvasTex(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+function label(text, pos, key, cls = "") {
+  const el = document.createElement(key ? "button" : "span"); el.className = "lbl " + cls; el.textContent = text;
+  if (key) { el.type = "button"; el.addEventListener("click", () => showInfo(key)); el.dataset.key = key; }
+  const o = new CSS2DObject(el); o.position.copy(pos); scene.add(o); return el;
+}
+
+/* breadboard: white block with a hole grid, power rails at the front */
+const bbTop = canvasTex(1024, 640, (c, w, h) => {
+  c.fillStyle = "#f2f0ea"; c.fillRect(0, 0, w, h);
+  c.fillStyle = "#5d5a52";
+  for (let i = 0; i < 64; i++) for (let j = 0; j < 30; j++) { if (j === 14 || j === 15 || j === 22) continue; c.fillRect(14 + i * 15.7, 22 + j * 20, 6, 6); }
+  c.fillStyle = "#ddd9cf"; c.fillRect(0, h * 0.455, w, 18);
+  c.fillStyle = "#d8443a"; c.fillRect(0, h - 46, w, 4); c.fillStyle = "#2f5fe0"; c.fillRect(0, h - 104, w, 4);
+});
+const bbMats = Array(6).fill(mat(0xe9e6de)); bbMats[2] = new THREE.MeshStandardMaterial({ map: bbTop, roughness: 0.8 });
+const bb = add(new THREE.BoxGeometry(17, 0.8, 10.6), bbMats, 3.5, 0.4, 0); bb.castShadow = false;
+
+/* table */
+const table = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), mat(0x8a8f99, { roughness: 0.95 }));
+table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
+
+/* LaunchPad */
+const lpTex = canvasTex(512, 800, (c, w, h) => {
+  c.fillStyle = "#b8232b"; c.fillRect(0, 0, w, h);
+  c.strokeStyle = "rgba(255,255,255,0.25)"; c.lineWidth = 3; c.strokeRect(14, 14, w - 28, h - 28);
+  c.fillStyle = "#fff"; c.font = "600 34px sans-serif"; c.textAlign = "center"; c.fillText("TIVA C SERIES", w / 2, 120); c.font = "500 26px sans-serif"; c.fillText("TM4C123G LaunchPad", w / 2, 158);
+});
+const lpMats = Array(6).fill(mat(0x9e1d24)); lpMats[2] = new THREE.MeshStandardMaterial({ map: lpTex, roughness: 0.5 });
+const lp = new THREE.Group(); scene.add(lp);
+add(new THREE.BoxGeometry(6.6, 0.18, 10.6), lpMats, -9, 0.4, 0, "lp", lp).position.y = 0.3;
+add(new THREE.BoxGeometry(1.7, 0.22, 1.7), mat(0x15171b, { roughness: 0.35 }), -9.4, 0.5, 0.6, "lp", lp);
+add(new THREE.BoxGeometry(1.2, 0.5, 0.8), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.3 }), -9.4, 0.62, -5.0, "lp", lp);
+add(new THREE.CylinderGeometry(0.28, 0.28, 0.25, 20), mat(0x2b2f36), -11.2, 0.5, 3.8, "lp", lp);
+add(new THREE.CylinderGeometry(0.28, 0.28, 0.25, 20), mat(0x2b2f36), -11.2, 0.5, 2.6, "lp", lp);
+label("TM4C123 LaunchPad", V3(-9.2, 1.6, -2.4), "lp");
+
+const PIN_X = -6.25, pinZ = { "3V3": -4.6, GND: -3.8, PF2: -2.8, PE3: -2.0, PE2: -0.4 };
+for (let i = 0; i < 8; i++) pinZ["PB" + i] = 1.2 + i * 0.5;
+const pinTop = name => V3(PIN_X, 0.95, pinZ[name]);
+for (const [name, z] of Object.entries(pinZ)) {
+  add(new THREE.BoxGeometry(0.42, 0.42, 0.42), mat(0x1c1f25), PIN_X, 0.6, z, "lp", lp);
+  add(new THREE.BoxGeometry(0.1, 0.4, 0.1), mat(0xd4af37, { metalness: 0.9, roughness: 0.3 }), PIN_X, 0.95, z, "lp", lp);
+}
+for (const n of ["3V3", "GND", "PF2", "PE3", "PE2"]) label(n, V3(PIN_X - 0.9, 0.9, pinZ[n]), null, "pin");
+label("PB0–7", V3(PIN_X - 1.1, 0.9, 3.0), null, "pin");
+
+/* wires: tubes along smooth curves; each has a material we can light up */
+const wires = {};
+function wire(name, pts, color, glow, r = 0.09, key = null) {
+  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  const m = mat(color, { emissive: new THREE.Color(glow ?? color), emissiveIntensity: 0, roughness: 0.45 });
+  const mesh = add(new THREE.TubeGeometry(curve, 80, r, 10, false), m, 0, 0, 0, key);
+  return (wires[name] = { curve, mat: m, mesh, len: curve.getLength() });
+}
+const hop = (a, b, h, n = 2) => {                 // lift off a, arc over, drop into b
+  const pts = [a, V3(a.x, a.y + h * 0.7, a.z)];
+  for (let i = 1; i < n; i++) { const t = i / n; pts.push(V3(a.x + (b.x - a.x) * t, Math.max(a.y, b.y) + h, a.z + (b.z - a.z) * t)); }
+  pts.push(V3(b.x, b.y + h * 0.7, b.z), b); return pts;
+};
+const Y0 = 0.85;                                   // breadboard surface
+const RAIL_P = 4.35, RAIL_G = 3.6;                 // z of the 3.3 V and GND rails
+
+/* fixed resistor */
+const RX = -1.8, RZ = -3.0;
+const rgrp = new THREE.Group(); scene.add(rgrp);
+const rBody = add(new THREE.CylinderGeometry(0.26, 0.26, 1.5, 24), mat(0xd9c39a), RX, 1.25, RZ, "rf", rgrp); rBody.rotation.z = Math.PI / 2;
+[[-0.45, 0x6b3b1f], [-0.18, 0x111111], [0.09, 0xc0392b], [0.48, 0xc9a13b]].forEach(([dx, col]) => {
+  const b = add(new THREE.CylinderGeometry(0.27, 0.27, 0.12, 24), mat(col), RX + dx, 1.25, RZ, "rf", rgrp); b.rotation.z = Math.PI / 2;
+});
+wire("rlegs", [V3(RX - 1.5, Y0, RZ), V3(RX - 1.5, 1.25, RZ), V3(RX + 1.5, 1.25, RZ), V3(RX + 1.5, Y0, RZ)], 0xb8bcc4, 0x000000, 0.05, "rf");
+label("1 kΩ", V3(RX, 2.1, RZ), "rf");
+
+/* dual pot: two bodies on one shaft, knob at the front */
+const PX = 2.6, PY = 1.9, ZA = -3.0, ZB = -1.85;
+const pot = new THREE.Group(); scene.add(pot);
+add(new THREE.BoxGeometry(2.0, 2.0, 1.0), mat(0x2f6fb8, { roughness: 0.4 }), PX, PY, ZA, "pot", pot);
+add(new THREE.BoxGeometry(2.0, 2.0, 1.0), mat(0x2a63a6, { roughness: 0.4 }), PX, PY, ZB, "pot", pot);
+add(new THREE.BoxGeometry(1.2, 1.2, 0.3), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.35 }), PX, PY, ZB + 0.62, "pot", pot);
+const shaft = add(new THREE.CylinderGeometry(0.22, 0.22, 1.3, 20), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.3 }), PX, PY, ZB + 1.3, "pot", pot);
+shaft.rotation.x = Math.PI / 2;
+const knob = new THREE.Group(); knob.position.set(PX, PY, ZB + 2.1); scene.add(knob);
+const knobBody = add(new THREE.CylinderGeometry(0.85, 0.95, 1.0, 40), mat(0x23272e, { roughness: 0.5 }), 0, 0, 0, "knob", knob);
+knobBody.rotation.x = Math.PI / 2;
+add(new THREE.BoxGeometry(0.16, 0.7, 0.08), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.4 }), 0, 0.42, 0.52, "knob", knob);
+for (const z of [ZA, ZB]) for (const dx of [-0.65, 0, 0.65]) add(new THREE.BoxGeometry(0.12, 0.9, 0.12), mat(0xb8bcc4, { metalness: 0.7 }), PX + dx, 0.95, z, "pot", pot);
+label("Dual pot", V3(PX, 3.4, ZA - 0.3), "pot");
+label("gang A", V3(PX + 1.6, 2.5, ZA), "pot", "pin");
+label("gang B", V3(PX + 1.6, 2.5, ZB), "pot", "pin");
+
+/* capacitor: ceramic disc between the analog node and ground */
+const CX = 6.6, CZ = -3.0;
+const capMat = mat(0xd98c2b, { emissive: new THREE.Color(0x6fa0ff), emissiveIntensity: 0, roughness: 0.4 });
+const capDisc = add(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 32), capMat, CX, 2.0, CZ, "cap"); capDisc.rotation.x = Math.PI / 2;
+wire("clegs", [V3(CX - 0.35, Y0, CZ), V3(CX - 0.35, 1.5, CZ), V3(CX + 0.35, 1.5, CZ), V3(CX + 0.35, Y0, CZ)], 0xb8bcc4, 0x000000, 0.04, "cap");
+const capLabel = label("100 nF", V3(CX, 3.0, CZ), "cap");
+
+/* the analog path: PF2 -> resistor -> gang A -> node -> capacitor -> GND */
+wire("pf2", hop(pinTop("PF2"), V3(RX - 1.5, Y0, RZ), 1.2, 3), 0xf2b632, 0xf2b632, 0.1, "pf2");
+wire("jump", [pinTop("PF2"), V3(PIN_X + 0.55, 1.55, pinZ.PF2), V3(PIN_X + 0.6, 1.55, pinZ.PE3), pinTop("PE3")], 0xf2b632, 0xf2b632, 0.08, "pf2");
+wire("r2a", hop(V3(RX + 1.5, Y0, RZ), V3(PX - 0.65, Y0, ZA - 0.55), 0.5), 0xf2b632, 0x6fa0ff, 0.09, "pot");
+wire("a2c", hop(V3(PX, Y0, ZA - 0.55), V3(CX - 0.35, Y0, CZ), 0.8, 3), 0x5b8def, 0x6fa0ff, 0.09, "cap");
+wire("c2g", hop(V3(CX + 0.35, Y0, CZ), V3(CX + 1.2, Y0, RAIL_G), 1.0, 3), 0x22252b, 0x6fa0ff, 0.09, "cap");
+label("PF2 square", V3(-4.2, 2.4, -4.4), "pf2");
+
+/* gang B: 3.3 V and GND on the outer pins, wiper back to PE2 */
+wire("p3v3", hop(pinTop("3V3"), V3(-2.5, Y0, RAIL_P), 1.6, 3), 0xd8443a, 0xd8443a, 0.08);
+wire("pgnd", hop(pinTop("GND"), V3(-3.2, Y0, RAIL_G), 1.4, 3), 0x22252b, 0x000000, 0.08);
+wire("bgnd", hop(V3(PX - 0.65, Y0, ZB + 0.6), V3(PX - 0.65, Y0, RAIL_G), 0.6), 0x22252b, 0x000000, 0.07, "pot");
+wire("b3v3", hop(V3(PX + 0.65, Y0, ZB + 0.6), V3(PX + 0.65, Y0, RAIL_P), 0.8), 0xd8443a, 0xd8443a, 0.07, "pot");
+wire("pe2", hop(V3(PX, Y0, ZB + 0.6), pinTop("PE2"), 2.0, 4), 0x3fae5c, 0x56e07a, 0.1, "pe2");
+label("to PE2: knob voltage", V3(-1.2, 3.2, -0.2), "pe2");
+
+/* R-2R DAC: ribbon of 8 wires from PB0..PB7 into a resistor ladder */
+const DZ = 2.3, DX0 = 0.4, DSTEP = 0.75, bitCols = [0x6b3b1f, 0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x2f6fe0, 0x8e44ad, 0x95a5a6];
+const bits = [];
+for (let i = 0; i < 8; i++) {
+  const x = DX0 + i * DSTEP, col = bitCols[i];
+  bits.push(wire("pb" + i, hop(pinTop("PB" + i), V3(x, Y0, DZ - 0.8), 1.0 + i * 0.08, 3), col, col, 0.06, "dac"));
+  const r2 = add(new THREE.CylinderGeometry(0.13, 0.13, 0.7, 14), mat(0x6aa6c9), x, 1.05, DZ - 0.15, "dac"); r2.rotation.x = Math.PI / 2;
+  if (i < 7) { const r1 = add(new THREE.CylinderGeometry(0.13, 0.13, 0.45, 14), mat(0x6aa6c9), x + DSTEP / 2, 1.05, DZ + 0.35, "dac"); r1.rotation.z = Math.PI / 2; }
+}
+wire("ladder", [V3(DX0, 1.05, DZ + 0.35), V3(DX0 + 7 * DSTEP, 1.05, DZ + 0.35)], 0xb8bcc4, 0x000000, 0.035, "dac");
+label("R-2R DAC", V3(DX0 + 3.5 * DSTEP, 2.4, DZ + 0.4), "dac");
+const DOUT = V3(DX0 + 7 * DSTEP + 0.5, Y0, DZ + 0.35);
+
+/* oscilloscope: its screen shows the page's scope canvas */
+const SX = 15.2, SZ = -0.8;
+const scopeGrp = new THREE.Group(); scene.add(scopeGrp);
+add(new THREE.BoxGeometry(6.4, 4.2, 3.2), mat(0x3a3f47, { roughness: 0.55 }), SX, 2.1, SZ, "scope", scopeGrp);
+const scopeTex = new THREE.CanvasTexture(VR.scope); scopeTex.colorSpace = THREE.SRGBColorSpace;
+const screen = add(new THREE.PlaneGeometry(4.2, 2.6), new THREE.MeshBasicMaterial({ map: scopeTex, toneMapped: false }), SX - 0.8, 2.5, SZ + 1.61, "scope", scopeGrp);
+screen.castShadow = false;
+for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 16), mat(0x9aa3ae), SX + 2.15, 3.4 - i * 0.6, SZ + 1.65, "scope", scopeGrp).rotation.x = Math.PI / 2;
+const bnc1 = V3(SX - 2.4, 0.75, SZ + 1.7), bnc2 = V3(SX - 1.4, 0.75, SZ + 1.7);
+add(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 16), mat(0x6fa0ff, { emissive: 0x6fa0ff, emissiveIntensity: 0.3 }), bnc1.x, bnc1.y, bnc1.z - 0.1, "scope", scopeGrp).rotation.x = Math.PI / 2;
+add(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 16), mat(0xff6a5a, { emissive: 0xff6a5a, emissiveIntensity: 0.3 }), bnc2.x, bnc2.y, bnc2.z - 0.1, "scope", scopeGrp).rotation.x = Math.PI / 2;
+wire("probeA", [V3(CX - 0.35, 1.5, CZ), V3(CX + 1.5, 2.6, CZ - 0.6), V3(10, 2.2, -2.8), V3(11.6, 1.2, 1.4), bnc1], 0x2c3440, 0x6fa0ff, 0.08, "scope");
+wire("probeD", [DOUT, V3(DOUT.x + 1.2, 1.6, DZ + 0.6), V3(10.5, 1.4, 2.6), V3(12.6, 0.9, 1.6), bnc2], 0x2c3440, 0xff6a5a, 0.08, "scope");
+label("Scope", V3(SX, 4.8, SZ), "scope");
+
+/* current dots on the charging path */
+const dotPaths = ["pf2", "r2a", "a2c", "c2g"].map(n => wires[n]);
+const dotGeo = new THREE.SphereGeometry(0.11, 12, 12), dotMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0, toneMapped: false });
+const dots = [];
+for (const w of dotPaths) { const n = Math.max(3, Math.round(w.len / 0.9)); for (let i = 0; i < n; i++) { const d = new THREE.Mesh(dotGeo, dotMat); d.userData = { w, s: i / n }; scene.add(d); dots.push(d); } }
+
+/* info card */
+const infoH = document.getElementById("info-h"), infoB = document.getElementById("info-b"), infoBox = document.getElementById("info");
+function showInfo(key) {
+  const [t, ps] = INFO[key === "knob" ? "pot" : key]; infoBox.hidden = false;
+  infoH.textContent = t; infoB.replaceChildren(...ps.map(s => Object.assign(document.createElement("p"), { textContent: s })));
+  stage.querySelectorAll(".lbl").forEach(el => el.classList.toggle("on", el.dataset.key === key));
+}
+if (stage.clientWidth < 600) infoBox.hidden = true;     // small screens: keep the bench visible until a part is clicked
+document.getElementById("info-x").addEventListener("click", () => { infoBox.hidden = true; stage.querySelectorAll(".lbl.on").forEach(el => el.classList.remove("on")); });
+
+/* picking: drag the knob, click a part */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(scene.children, true).find(h => h.object.userData.key);
+  return hit ? hit.object.userData.key : null;
+}
+let knobDrag = null, down = null;
+stage.addEventListener("pointerdown", e => {
+  if (e.target !== renderer.domElement) return;
+  down = { x: e.clientX, y: e.clientY };
+  if (pick(e) === "knob") { knobDrag = { y: e.clientY, v: VR.pos, id: e.pointerId }; stage.setPointerCapture(e.pointerId); e.stopPropagation(); e.preventDefault(); }
+}, true);
+stage.addEventListener("pointermove", e => {
+  if (knobDrag) { VR.setPos(Math.min(100, Math.max(0, knobDrag.v + (knobDrag.y - e.clientY) * 0.35))); return; }
+  if (e.target === renderer.domElement && e.buttons === 0) { const k = pick(e); renderer.domElement.style.cursor = k === "knob" ? "ns-resize" : k ? "pointer" : "grab"; }
+});
+stage.addEventListener("pointerup", e => {
+  if (knobDrag) { stage.releasePointerCapture(knobDrag.id); knobDrag = null; return; }
+  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && e.target === renderer.domElement) { const k = pick(e); if (k) showInfo(k); }
+  down = null;
+});
+
+/* theme + size */
+function paintStage() {
+  const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  scene.background = new THREE.Color(v("--stage") || "#d9dee6"); table.material.color.set(v("--floor") || "#aab1bc");
+}
+paintStage();
+new MutationObserver(paintStage).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintStage);
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); labels.setSize(w, h);
+  camera.aspect = w / h; camera.fov = w < 600 ? 62 : 40; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+
+/* live values from the 2D page */
+let S = null, lastW = 0, lastH = 0;
+VR.onRender(s => {
+  S = s;
+  if (VR.scope.width !== lastW || VR.scope.height !== lastH) { scopeTex.dispose(); lastW = VR.scope.width; lastH = VR.scope.height; }
+  scopeTex.needsUpdate = true;
+  capLabel.textContent = (s.p.C * 1e9 >= 1000 ? (s.p.C * 1e6).toFixed(2) + " µF" : (s.p.C * 1e9).toFixed(0) + " nF");
+});
+
+/* animation: slow motion, one input period every 2 s */
+let visible = true, phase = 0.15, last = performance.now();
+new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(stage);
+const VHI3 = 3.3;
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!visible || !S) return;
+  if (!reduce) phase = (phase + dt * 0.5) % 1;
+  const { m, f0, D } = S, T = 1 / f0, t = phase * T;
+  const vP = sqAt(t, f0, D) * VHI3, vA = analogAt(m, t, f0, D);
+  const code = S.S.codes[Math.min(S.S.codes.length - 1, Math.floor(t * FS))];
+  wires.pf2.mat.emissiveIntensity = wires.jump.mat.emissiveIntensity = 1.4 * vP / VHI3;
+  wires.r2a.mat.emissiveIntensity = 0.3 + 0.9 * (vP + vA) / (2 * VHI3);
+  wires.a2c.mat.emissiveIntensity = 1.3 * vA / VHI3;
+  capMat.emissiveIntensity = 1.6 * vA / VHI3;
+  wires.probeA.mat.emissiveIntensity = 0.9 * vA / VHI3;
+  wires.probeD.mat.emissiveIntensity = 0.9 * (code / 255);
+  wires.pe2.mat.emissiveIntensity = 0.15 + 1.1 * m.vW / VHI3;
+  wires.p3v3.mat.emissiveIntensity = wires.b3v3.mat.emissiveIntensity = 0.35;
+  const ease = reduce ? 1 : 1 - Math.exp(-dt / 0.15);      // fade, so fast-changing low bits glow steadily instead of strobing
+  bits.forEach((b, i) => { b.mat.emissiveIntensity += (((code >> i) & 1) * 1.5 - b.mat.emissiveIntensity) * ease; });
+  const speed = reduce ? 0 : 7 * (vP - vA) / VHI3;          // scene units per second; sign = charging or discharging
+  for (const d of dots) {
+    const u = d.userData; u.s = ((u.s + speed * dt / u.w.len) % 1 + 1) % 1;
+    d.position.copy(u.w.curve.getPointAt(u.s));
+    d.visible = Math.abs(vP - vA) > 0.02;
+  }
+  knob.rotation.z = -(-135 + 270 * VR.pos / 100) * Math.PI / 180;
+  controls.update();
+  renderer.render(scene, camera); labels.render(scene, camera);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
