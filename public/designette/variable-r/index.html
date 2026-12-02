@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="description" content="Variable resistor mode of the Designette filter bench: one knob sets both a first-order analog RC filter and a first-order digital filter, shown on a 3D breadboard and a scope.">
+<meta name="description" content="Variable resistor mode of the Designette filter bench: one pot sets a first-order analog RC filter, and the microcontroller measures that filter to set a matching first-order digital filter. 3D breadboard and scope.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Designette Variable Resistor</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -117,7 +117,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stat .k { display: block; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
 .stat .v { font: 500 20px var(--font-num); font-variant-numeric: tabular-nums; }
 .stat .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
-.coef { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
 pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-space: pre; }
 .foot { color: var(--muted); font-size: 12px; max-width: 90ch; margin: 0; }
 #check { color: #c0392b; font-weight: 600; }
@@ -130,7 +129,6 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
   .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
   #scope { height: 240px; }
   .stage { height: 380px; }
-  .coef { grid-template-columns: minmax(0, 1fr); }
   .stage-help { display: none; }
 }
 </style>
@@ -145,7 +143,7 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
         <button id="theme" class="switch" type="button" role="switch" aria-checked="false"><span>Dark mode</span><span class="tr" aria-hidden="true"></span></button>
       </div>
     </div>
-    <p class="sub">One knob sets two filters at once: a first-order analog RC filter on the breadboard, and a first-order digital filter inside the microcontroller. Both should give the same cutoff, so their traces should match on the scope. Same maths as <code>designette_1st_varR.c</code>.</p>
+    <p class="sub">One knob turns a single pot in the analog RC filter. The microcontroller never reads the knob: it measures how fast the capacitor charges, works out RC from that, and sets its digital filter to match. Same maths as <code>designette_1gang_varR.c</code>.</p>
     <p id="check" hidden>Self-check failed. See the browser console.</p>
   </header>
 
@@ -153,7 +151,7 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
     <div class="knobs" id="knobs"></div>
     <div class="tools">
       <div class="board" aria-label="Board values">
-        <span class="lab">Board values</span>
+        <span class="lab">Real circuit</span>
         <span class="num"><label for="b-rf">R fixed</label>&nbsp;<input id="b-rf" type="number" min="100" max="10000" step="any" inputmode="decimal"><span class="unit">&Omega;</span></span>
         <span class="num"><label for="b-rp">Pot</label>&nbsp;<input id="b-rp" type="number" min="1000" max="100000" step="any" inputmode="decimal"><span class="unit">&Omega;</span></span>
         <span class="num"><label for="b-c">C</label>&nbsp;<input id="b-c" type="number" min="1" max="10000" step="any" inputmode="decimal"><span class="unit">nF</span></span>
@@ -164,12 +162,12 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
 
   <section class="panel" aria-label="Readouts">
     <div class="stats">
-      <div class="stat"><span class="k">Wiper voltage (PE2)</span><span class="v" id="s-vw">-</span></div>
-      <div class="stat"><span class="k">ADC reading</span><span class="v" id="s-code">-</span></div>
       <div class="stat"><span class="k">R, real circuit</span><span class="v" id="s-ra">-</span></div>
-      <div class="stat"><span class="k">R, as the code sees it</span><span class="v" id="s-rm">-</span></div>
-      <div class="stat"><span class="k">Analog cutoff</span><span class="v" id="s-fa">-</span></div>
-      <div class="stat"><span class="k">Digital cutoff</span><span class="v" id="s-fd">-</span></div>
+      <div class="stat"><span class="k">Real cutoff, 1/(2&pi;RC)</span><span class="v" id="s-fa">-</span></div>
+      <div class="stat"><span class="k">Measured &tau;</span><span class="v" id="s-tau">-</span></div>
+      <div class="stat"><span class="k">Measured cutoff</span><span class="v" id="s-fm">-</span></div>
+      <div class="stat"><span class="k">Measurement error</span><span class="v" id="s-err">-</span></div>
+      <div class="stat"><span class="k">Digital cutoff, after Tustin</span><span class="v" id="s-fd">-</span></div>
       <div class="stat"><span class="k">THD analog / digital</span><span class="v" id="s-thd">-</span></div>
       <div class="stat"><span class="k">Largest gap on scope</span><span class="v" id="s-gap">-</span></div>
     </div>
@@ -204,41 +202,57 @@ pre { margin: 0; font: 400 13px/1.5 var(--font-num); overflow-x: auto; white-spa
     </div>
   </section>
 
-  <section class="panel coef" aria-label="Firmware values">
-    <div>
-      <h2>Firmware values <span class="note">paste into <code>designette_1st_varR.c</code></span></h2>
-      <pre id="coef"></pre>
-    </div>
-    <button id="copy" type="button">Copy</button>
+  <section class="panel" aria-label="What the firmware measures">
+    <h2>What the firmware measures <span class="note"><code>designette_1gang_varR.c</code> needs no board values</span></h2>
+    <pre id="coef"></pre>
   </section>
 
-  <p class="foot">The analog trace is the exact RC charge and discharge curve. The digital trace is the sampled simulation of the firmware: the ADC sees each PF2 edge on the next 100&nbsp;&micro;s tick, so the digital trace runs about half a sample behind, and it also shows the 8-bit DAC steps. Tustin without prewarping makes the digital cutoff a little lower than the analog one from about 500&nbsp;Hz upward (7&nbsp;% at 1.5&nbsp;kHz). The firmware smooths the knob reading over about 10&nbsp;ms; this page shows the settled result.</p>
+  <p class="foot">The analog trace is the exact RC charge and discharge curve. The digital trace is the sampled simulation of the firmware: the ADC sees each PF2 edge on the next 100&nbsp;&micro;s tick, so the digital trace runs about half a sample behind, and it also shows the 8-bit DAC steps. Tustin without prewarping makes the digital cutoff a little lower than the analog one from about 500&nbsp;Hz upward (7&nbsp;% at 1.5&nbsp;kHz). The firmware measures again every 0.1&nbsp;s, so after a knob turn it follows within 0.1 to 0.2&nbsp;s; this page shows the settled result.</p>
 
   <section class="panel how" aria-label="How it works">
     <h2>How it works</h2>
     <ol>
       <li>PF2 makes the square wave. It goes to two places: into the analog RC filter, and into PE3, where the ADC reads it 10&nbsp;000 times a second.</li>
-      <li>The knob turns a <b>dual pot</b>: two identical pots on one shaft. The back half (gang A) is the R of the analog filter, together with the fixed resistor.</li>
-      <li>The microcontroller cannot measure resistance, only voltage. So the front half (gang B) is wired between 3.3&nbsp;V and ground. Its middle pin gives 0 to 3.3&nbsp;V, depending on where the knob is, and PE2 reads that as a number from 0 to 4095.</li>
-      <li>Both halves sit at the same position, so the code works out the filter R from that number: R = R<sub>fixed</sub> + (reading / 4095) &times; R<sub>pot</sub>.</li>
-      <li>From R it computes the cutoff and two weights, c0 and d1, then runs one line every 100&nbsp;&micro;s: y[n] = c0&middot;x[n] + c0&middot;x[n&minus;1] &minus; d1&middot;y[n&minus;1].</li>
+      <li>The knob turns an ordinary pot, wired as a variable resistor: one end pin and the middle pin. Together with the fixed resistor it is the R of the analog filter.</li>
+      <li>The microcontroller does not read the knob. PE2 reads the capacitor voltage instead, at the same moments as the square wave.</li>
+      <li>In every 100&nbsp;&micro;s step, the capacitor moves the same fraction of the gap between itself and the square wave. That fraction depends only on &tau;&nbsp;=&nbsp;RC. Over 1000 steps (0.1&nbsp;s) the code fits it, skipping the steps that contain an edge, and gets the cutoff from &tau;.</li>
+      <li>From the cutoff it computes two weights, c0 and d1, then runs one line every 100&nbsp;&micro;s: y[n] = c0&middot;x[n] + c0&middot;x[n&minus;1] &minus; d1&middot;y[n&minus;1].</li>
       <li>PB0 to PB7 send y as an 8-bit number to the R-2R DAC, which turns it back into a voltage for the scope.</li>
+      <li>Because it measures the real filter, the code needs no resistor or capacitor values, and part tolerances do not matter.</li>
     </ol>
   </section>
 </div>
 
 <script id="dsp">
-/* ---- DSP core: no DOM. Same maths as designette_1st_varR.c ---- */
-const FS = 10000, VHI = 3.3, NYQ = FS / 2, K = 2 * FS;
+/* ---- DSP core: no DOM. Same maths as designette_1gang_varR.c ---- */
+const FS = 10000, VHI = 3.3, NYQ = FS / 2, K = 2 * FS, EST_N = 1000;
 
-function model(p) {                         // p = { pos 0..1, mis %, RF ohm, RP ohm, C farad }
-  const code = Math.round(p.pos * 4095), vW = p.pos * VHI;               // gang B wiper -> PE2 -> ADC
-  const Rm = p.RF + code / 4095 * p.RP;                                    // R as the firmware computes it
-  const Ra = p.RF + p.pos * p.RP * (1 + p.mis / 100);                      // R of the real analog filter (gang A)
-  const wn = 1 / (Rm * p.C), inv = 1 / (K + wn), c0 = wn * inv, d1 = (wn - K) * inv;
-  const fcA = 1 / (2 * Math.PI * Ra * p.C), fcSet = 1 / (2 * Math.PI * Rm * p.C);
-  const fcD = FS / Math.PI * Math.atan(Math.PI * fcSet / FS);             // Tustin warping, no prewarp
-  return { code, vW, Rm, Ra, c0, d1, tauA: Ra * p.C, tauD: Rm * p.C, fcA, fcSet, fcD };
+function edgeIn(t0, t1, f0, D) {             // does the square switch strictly between two samples?
+  const u0 = t0 * f0, u1 = t1 * f0;
+  return [0, D].some(off => Math.ceil(u0 - off + 1e-9) < u1 - off - 1e-9);
+}
+
+function measureTau(tauA, f0, D) {           // the firmware's fit: 1 - a = sum(d*e) / sum(e*e), a = exp(-Ts/tau)
+  const am = { tauA }, adc = t => Math.round(analogAt(am, t, f0, D) / VHI * 4095);
+  let sde = 0, see = 0, vPrev = adc(0);
+  for (let n = 1; n <= EST_N; n++) {
+    const t0 = (n - 1) / FS, t1 = n / FS, v = adc(t1);
+    if (!edgeIn(t0, t1, f0, D)) {
+      const e = sqAt(t0 + 0.5 / FS, f0, D) * 4095 - vPrev, d = v - vPrev;   // square minus capacitor; capacitor step
+      sde += d * e; see += e * e;
+    }
+    vPrev = v;
+  }
+  const a = 1 - sde / see, ok = see > EST_N * 10000 && a > 0.05 && a < 0.9999;
+  return { a, ok, wn: ok ? -Math.log(a) * FS : 2 * Math.PI * 100 };   // like the firmware: 100 Hz until a good fit
+}
+
+function model(p, f0, D) {                   // p = { pos 0..1, RF ohm, RP ohm, C farad }
+  const Ra = p.RF + p.pos * p.RP, tauA = Ra * p.C, fcA = 1 / (2 * Math.PI * tauA);
+  const est = measureTau(tauA, f0, D), wn = est.wn;
+  const inv = 1 / (K + wn), c0 = wn * inv, d1 = (wn - K) * inv;
+  const fcSet = wn / (2 * Math.PI), fcD = FS / Math.PI * Math.atan(Math.PI * fcSet / FS);   // Tustin warping, no prewarp
+  return { Ra, tauA, fcA, a: est.a, ok: est.ok, wn, c0, d1, tauD: 1 / wn, fcSet, fcD };
 }
 
 const gainA = (m, f) => 1 / Math.hypot(1, f / m.fcA);
@@ -288,11 +302,14 @@ const thd = (h, key) => 100 * Math.hypot(0, ...h.slice(1).map(x => x[key])) / h[
 const DEF_BOARD = { RF: 1000, RP: 20000, C: 100e-9 };
 function selfTest() {
   const bad = [], chk = (c, msg) => { if (!c) bad.push(msg); };
-  const p = Object.assign({ pos: 3054 / 4095, mis: 0 }, DEF_BOARD), m = model(p);
-  chk(m.code === 3054 && Math.abs(m.Rm - 15915.75) < 0.01, "knob 3054 should give R = 15915.75 ohm (designette_1st_varR.c)");
-  chk(Math.abs(m.c0 - 1 / (1 + K * m.Rm * p.C)) < 1e-12 && Math.abs(2 * m.c0 / (1 + m.d1) - 1) < 1e-12, "c0/d1 or DC gain wrong");
+  const P = pos => Object.assign({ pos }, DEF_BOARD);
+  const m = model(P(0.746), 100, 0.5), mHi = model(P(0), 100, 0.5), mOdd = model(P(0.3), 137, 0.2);
+  chk(Math.abs(m.fcA - 99.97) < 0.05, "pot at 74.6 % should put the analog cutoff at 100 Hz");
+  chk(m.ok && Math.abs(m.fcSet / m.fcA - 1) < 0.002, "measured cutoff should match the real one at 100 Hz");
+  chk(mHi.ok && Math.abs(mHi.fcSet / mHi.fcA - 1) < 0.01, "measured cutoff should match the real one at 1.6 kHz");
+  chk(mOdd.ok && Math.abs(mOdd.fcSet / mOdd.fcA - 1) < 0.005, "measurement should work with edges off the sample grid");
+  chk(Math.abs(2 * m.c0 / (1 + m.d1) - 1) < 1e-12, "c0/d1 or DC gain wrong");
   chk(Math.abs(gainD(m, m.fcD) - Math.SQRT1_2) < 1e-6, "digital gain at its cutoff should be -3 dB");
-  chk(Math.abs(m.fcA - 100) < 0.05, "knob 3054 should put the analog cutoff at 100 Hz");
   let s = 0; for (let i = 0; i < 4000; i++) s += analogAt(m, i / 4000 / 100, 100, 0.3);
   chk(Math.abs(s / 4000 - 0.3 * VHI) < 0.01, "analog average should equal duty x 3.3 V");
   const S = simulate(m, 100, 0.5);
@@ -309,7 +326,6 @@ const KNOBS = [
   { id: "pos",  label: "Pot knob",        unit: "%",  min: 0,   max: 100,  log: false, def: 74.6, dec: 1 },
   { id: "f0",   label: "Input frequency", unit: "Hz", min: 20,  max: 1000, log: true,  def: 100,  dec: 1 },
   { id: "duty", label: "Duty cycle",      unit: "%",  min: 5,   max: 95,   log: false, def: 50,   dec: 1 },
-  { id: "mis",  label: "Gang mismatch",   unit: "%",  min: -20, max: 20,   log: false, def: 0,    dec: 1 },
 ];
 const BOARD = [
   { id: "rf", key: "RF", min: 100,  max: 10000,  def: 1000,  dec: 0, scale: 1 },
@@ -454,8 +470,8 @@ let pending = false, lastCoef = "";
 const listeners = [];
 function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
 function snapshot() {
-  const p = { pos: st.pos / 100, mis: st.mis, RF: board.RF, RP: board.RP, C: board.C }, m = model(p);
-  const f0 = st.f0, D = st.duty / 100, S = simulate(m, f0, D), H = harmonics(m, f0, D);
+  const f0 = st.f0, D = st.duty / 100, p = { pos: st.pos / 100, RF: board.RF, RP: board.RP, C: board.C }, m = model(p, f0, D);
+  const S = simulate(m, f0, D), H = harmonics(m, f0, D);
   return { p, m, f0, D, S, H };
 }
 let snap = null;
@@ -465,18 +481,20 @@ function render() {
   const { m, f0, D, S, H } = snap;
   drawScope(m, S, f0, D); drawResp(m, H); drawBars(H);
   const set = (id, html) => { document.getElementById(id).innerHTML = html; };
-  set("s-vw", m.vW.toFixed(2) + " <small>V</small>");
-  set("s-code", m.code + " <small>of 4095</small>");
-  set("s-ra", kohm(m.Ra)); set("s-rm", kohm(m.Rm));
-  set("s-fa", hz(m.fcA)); set("s-fd", hz(m.fcD));
+  const err = (m.fcSet / m.fcA - 1) * 100;
+  set("s-ra", kohm(m.Ra)); set("s-fa", hz(m.fcA));
+  set("s-tau", (m.tauD * 1000).toFixed(3) + " <small>ms</small>");
+  set("s-fm", m.ok ? hz(m.fcSet) : "- <small>no fit</small>");
+  set("s-err", m.ok ? `${err >= 0 ? "+" : ""}${err.toFixed(2)} <small>%</small>` : "-");
+  set("s-fd", hz(m.fcD));
   set("s-thd", H.length > 1 ? `${Math.min(thd(H, "aA"), 999).toFixed(1)} / ${Math.min(thd(H, "dA"), 999).toFixed(1)} <small>%</small>` : "-");
   set("s-gap", (S.gap * 1000).toFixed(0) + " <small>mV</small>");
   document.getElementById("hint-pos").textContent = `R ${(m.Ra / 1000).toFixed(2)} kΩ, fc ${m.fcA.toFixed(0)} Hz`;
-  document.getElementById("hint-mis").textContent = st.mis === 0 ? "0 = both halves equal" : "analog R is off by " + st.mis.toFixed(1) + " %";
   const f = v => v.toPrecision(7);
-  lastCoef = `#define C_F        ${board.C.toExponential(3)}f   /* ${(board.C * 1e9).toFixed(1)} nF */\n` +
-    `#define R_FIXED    ${board.RF.toFixed(1)}f\n#define R_POT      ${board.RP.toFixed(1)}f\n\n` +
-    `/* at this knob position the ISR computes:\n   knob = ${m.code}   R = ${m.Rm.toFixed(1)} ohm   fc = ${m.fcSet.toFixed(1)} Hz\n   c0 = ${f(m.c0)}   d1 = ${f(m.d1)} */`;
+  lastCoef = `/* least-squares fit over ${EST_N} samples (0.1 s), steps with an edge inside skipped */\n` +
+    `a   = exp(-Ts/tau) = ${m.a.toFixed(6)}\n` +
+    `tau = -Ts / ln(a)  = ${(m.tauD * 1000).toFixed(4)} ms   ->  fc = ${m.fcSet.toFixed(2)} Hz   (real circuit: ${m.fcA.toFixed(2)} Hz)\n` +
+    `c0  = ${f(m.c0)}   d1 = ${f(m.d1)}`;
   document.getElementById("coef").textContent = lastCoef;
   listeners.forEach(fn => fn(snap));
 }
@@ -497,12 +515,6 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintSwitc
 BOARD.forEach(makeBoard);
 KNOBS.forEach(makeKnob);
 document.getElementById("reset").addEventListener("click", () => { KNOBS.forEach(k => setters[k.id](k.def)); BOARD.forEach(b => setters["b-" + b.id](b.def)); });
-document.getElementById("copy").addEventListener("click", async e => {
-  const pre = document.getElementById("coef"), b = e.currentTarget;
-  try { await navigator.clipboard.writeText(lastCoef); b.textContent = "Copied"; }
-  catch (_) { const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(pre); s.addRange(r); b.textContent = "Selected, press Ctrl+C"; }
-  setTimeout(() => { b.textContent = "Copy"; }, 1800);
-});
 new ResizeObserver(schedule).observe(document.querySelector(".wrap"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
 new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -531,11 +543,11 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const INFO = {
-  lp:   ["TM4C123 LaunchPad", ["The microcontroller board. PF2 makes the square wave. PE3 reads that square wave back through the ADC, 10 000 times a second. PE2 reads the knob. PB0 to PB7 send the filtered result to the DAC."]],
+  lp:   ["TM4C123 LaunchPad", ["The microcontroller board. PF2 makes the square wave. PE3 reads that square wave back through the ADC, 10 000 times a second. PE2 reads the capacitor voltage. PB0 to PB7 send the filtered result to the DAC."]],
   rf:   ["Fixed resistor (1 kΩ)", ["It sits in series with the pot. It stops R from reaching 0 Ω when the knob is turned fully down, so the cutoff cannot go above about 1.6 kHz."]],
-  pot:  ["Dual pot", ["Two identical pots on one shaft, so one knob turns both.", "Gang A (back) is part of the analog filter: its resistance adds to the fixed resistor.", "Gang B (front) is wired between 3.3 V and ground. Its middle pin (the wiper) gives a voltage that tells the microcontroller where the knob is. Drag the knob to turn it."]],
+  pot:  ["Pot (variable resistor)", ["An ordinary pot with only one end pin and the middle pin wired, so it works as a variable resistor. Its resistance adds to the fixed resistor and sets the cutoff.", "The microcontroller never reads the knob. It measures the filter instead. Drag the knob to turn it."]],
   cap:  ["Capacitor", ["With R it makes the analog low-pass filter, fc = 1/(2πRC). It charges while the square wave is high and discharges while it is low. Its glow shows its voltage."]],
-  pe2:  ["Knob wire to PE2", ["Carries 0 to 3.3 V from the wiper of gang B. The ADC turns it into a number from 0 to 4095, and the code turns that number into R. No current flows here, so it has no moving dots."]],
+  pe2:  ["Capacitor wire to PE2", ["Carries the capacitor voltage to PE2. With the square wave on PE3, the code sees how fast the capacitor charges in each 100 \u00b5s step. That gives \u03c4 = RC, and so the cutoff, without knowing R or C."]],
   pf2:  ["Square wave from PF2", ["The input signal. It feeds the analog filter, and a short jumper takes it back into PE3 so the ADC can sample it for the digital filter."]],
   dac:  ["R-2R DAC", ["Turns the 8-bit number on PB0 to PB7 back into a voltage. A lit wire is a 1 bit, a dark wire is a 0 bit. PB7 (the heaviest bit) is worth half of full scale."]],
   scope:["Oscilloscope", ["Channel 1 (blue) is the analog RC output. Channel 2 (red) is the digital filter output after the DAC. The screen shows the same traces as the scope below."]],
@@ -550,7 +562,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 stage.prepend(renderer.domElement);
 renderer.domElement.setAttribute("role", "img");
-renderer.domElement.setAttribute("aria-label", "3D breadboard: LaunchPad, fixed resistor, dual pot, capacitor, R-2R DAC and an oscilloscope, wired as in designette_1st_varR.c");
+renderer.domElement.setAttribute("aria-label", "3D breadboard: LaunchPad, fixed resistor, pot, capacitor, R-2R DAC and an oscilloscope, wired as in designette_1st_varR.c");
 const labels = new CSS2DRenderer(); labels.domElement.className = "labels"; stage.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
@@ -642,24 +654,21 @@ const rBody = add(new THREE.CylinderGeometry(0.26, 0.26, 1.5, 24), mat(0xd9c39a)
   const b = add(new THREE.CylinderGeometry(0.27, 0.27, 0.12, 24), mat(col), RX + dx, 1.25, RZ, "rf", rgrp); b.rotation.z = Math.PI / 2;
 });
 wire("rlegs", [V3(RX - 1.5, Y0, RZ), V3(RX - 1.5, 1.25, RZ), V3(RX + 1.5, 1.25, RZ), V3(RX + 1.5, Y0, RZ)], 0xb8bcc4, 0x000000, 0.05, "rf");
-label("1 kΩ", V3(RX, 2.1, RZ), "rf");
+label("1 kΩ", V3(RX + 0.3, 1.0, RZ + 1.0), "rf");
 
-/* dual pot: two bodies on one shaft, knob at the front */
-const PX = 2.6, PY = 1.9, ZA = -3.0, ZB = -1.85;
+/* pot: one body, shaft and knob at the front */
+const PX = 2.6, PY = 1.9, ZA = -3.0;
 const pot = new THREE.Group(); scene.add(pot);
 add(new THREE.BoxGeometry(2.0, 2.0, 1.0), mat(0x2f6fb8, { roughness: 0.4 }), PX, PY, ZA, "pot", pot);
-add(new THREE.BoxGeometry(2.0, 2.0, 1.0), mat(0x2a63a6, { roughness: 0.4 }), PX, PY, ZB, "pot", pot);
-add(new THREE.BoxGeometry(1.2, 1.2, 0.3), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.35 }), PX, PY, ZB + 0.62, "pot", pot);
-const shaft = add(new THREE.CylinderGeometry(0.22, 0.22, 1.3, 20), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.3 }), PX, PY, ZB + 1.3, "pot", pot);
+add(new THREE.BoxGeometry(1.2, 1.2, 0.3), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.35 }), PX, PY, ZA + 0.62, "pot", pot);
+const shaft = add(new THREE.CylinderGeometry(0.22, 0.22, 1.3, 20), mat(0xc7ccd4, { metalness: 0.8, roughness: 0.3 }), PX, PY, ZA + 1.3, "pot", pot);
 shaft.rotation.x = Math.PI / 2;
-const knob = new THREE.Group(); knob.position.set(PX, PY, ZB + 2.1); scene.add(knob);
+const knob = new THREE.Group(); knob.position.set(PX, PY, ZA + 2.1); scene.add(knob);
 const knobBody = add(new THREE.CylinderGeometry(0.85, 0.95, 1.0, 40), mat(0x23272e, { roughness: 0.5 }), 0, 0, 0, "knob", knob);
 knobBody.rotation.x = Math.PI / 2;
 add(new THREE.BoxGeometry(0.16, 0.7, 0.08), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.4 }), 0, 0.42, 0.52, "knob", knob);
-for (const z of [ZA, ZB]) for (const dx of [-0.65, 0, 0.65]) add(new THREE.BoxGeometry(0.12, 0.9, 0.12), mat(0xb8bcc4, { metalness: 0.7 }), PX + dx, 0.95, z, "pot", pot);
-label("Dual pot", V3(PX, 3.4, ZA - 0.3), "pot");
-label("gang A", V3(PX + 1.6, 2.5, ZA), "pot", "pin");
-label("gang B", V3(PX + 1.6, 2.5, ZB), "pot", "pin");
+for (const z of [ZA]) for (const dx of [-0.65, 0, 0.65]) add(new THREE.BoxGeometry(0.12, 0.9, 0.12), mat(0xb8bcc4, { metalness: 0.7 }), PX + dx, 0.95, z, "pot", pot);
+label("Pot", V3(PX, 3.4, ZA - 0.3), "pot");
 
 /* capacitor: ceramic disc between the analog node and ground */
 const CX = 6.6, CZ = -3.0;
@@ -668,7 +677,7 @@ const capDisc = add(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 32), capMat, CX,
 wire("clegs", [V3(CX - 0.35, Y0, CZ), V3(CX - 0.35, 1.5, CZ), V3(CX + 0.35, 1.5, CZ), V3(CX + 0.35, Y0, CZ)], 0xb8bcc4, 0x000000, 0.04, "cap");
 const capLabel = label("100 nF", V3(CX, 3.0, CZ), "cap");
 
-/* the analog path: PF2 -> resistor -> gang A -> node -> capacitor -> GND */
+/* the analog path: PF2 -> resistor -> pot -> node -> capacitor -> GND */
 wire("pf2", hop(pinTop("PF2"), V3(RX - 1.5, Y0, RZ), 1.2, 3), 0xf2b632, 0xf2b632, 0.1, "pf2");
 wire("jump", [pinTop("PF2"), V3(PIN_X + 0.55, 1.55, pinZ.PF2), V3(PIN_X + 0.6, 1.55, pinZ.PE3), pinTop("PE3")], 0xf2b632, 0xf2b632, 0.08, "pf2");
 wire("r2a", hop(V3(RX + 1.5, Y0, RZ), V3(PX - 0.65, Y0, ZA - 0.55), 0.5), 0xf2b632, 0x6fa0ff, 0.09, "pot");
@@ -676,13 +685,10 @@ wire("a2c", hop(V3(PX, Y0, ZA - 0.55), V3(CX - 0.35, Y0, CZ), 0.8, 3), 0x5b8def,
 wire("c2g", hop(V3(CX + 0.35, Y0, CZ), V3(CX + 1.2, Y0, RAIL_G), 1.0, 3), 0x22252b, 0x6fa0ff, 0.09, "cap");
 label("PF2 square", V3(-4.2, 2.4, -4.4), "pf2");
 
-/* gang B: 3.3 V and GND on the outer pins, wiper back to PE2 */
-wire("p3v3", hop(pinTop("3V3"), V3(-2.5, Y0, RAIL_P), 1.6, 3), 0xd8443a, 0xd8443a, 0.08);
+/* ground for the capacitor, and the capacitor voltage back to PE2 */
 wire("pgnd", hop(pinTop("GND"), V3(-3.2, Y0, RAIL_G), 1.4, 3), 0x22252b, 0x000000, 0.08);
-wire("bgnd", hop(V3(PX - 0.65, Y0, ZB + 0.6), V3(PX - 0.65, Y0, RAIL_G), 0.6), 0x22252b, 0x000000, 0.07, "pot");
-wire("b3v3", hop(V3(PX + 0.65, Y0, ZB + 0.6), V3(PX + 0.65, Y0, RAIL_P), 0.8), 0xd8443a, 0xd8443a, 0.07, "pot");
-wire("pe2", hop(V3(PX, Y0, ZB + 0.6), pinTop("PE2"), 2.0, 4), 0x3fae5c, 0x56e07a, 0.1, "pe2");
-label("to PE2: knob voltage", V3(-1.2, 3.2, -0.2), "pe2");
+wire("pe2", hop(V3(CX - 0.35, Y0, CZ + 0.8), pinTop("PE2"), 2.4, 4), 0x3fae5c, 0x56e07a, 0.1, "pe2");
+label("to PE2: capacitor voltage", V3(-3.4, 3.3, -0.8), "pe2");
 
 /* R-2R DAC: ribbon of 8 wires from PB0..PB7 into a resistor ladder */
 const DZ = 2.3, DX0 = 0.4, DSTEP = 0.75, bitCols = [0x6b3b1f, 0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x2f6fe0, 0x8e44ad, 0x95a5a6];
@@ -795,8 +801,7 @@ function tick(now) {
   capMat.emissiveIntensity = 1.6 * vA / VHI3;
   wires.probeA.mat.emissiveIntensity = 0.9 * vA / VHI3;
   wires.probeD.mat.emissiveIntensity = 0.9 * (code / 255);
-  wires.pe2.mat.emissiveIntensity = 0.15 + 1.1 * m.vW / VHI3;
-  wires.p3v3.mat.emissiveIntensity = wires.b3v3.mat.emissiveIntensity = 0.35;
+  wires.pe2.mat.emissiveIntensity = 0.15 + 1.1 * vA / VHI3;
   const ease = reduce ? 1 : 1 - Math.exp(-dt / 0.15);      // fade, so fast-changing low bits glow steadily instead of strobing
   bits.forEach((b, i) => { b.mat.emissiveIntensity += (((code >> i) & 1) * 1.5 - b.mat.emissiveIntensity) * ease; });
   const speed = reduce ? 0 : 7 * (vP - vA) / VHI3;          // scene units per second; sign = charging or discharging
