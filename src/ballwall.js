@@ -4,12 +4,45 @@
    with probability p. A model that predicts the frame after the ball
    reappears faces two kinds of error. Ambiguity is the spread between the
    two futures and no model can remove it. Memory failure is what a model
-   loses by forgetting a cue that would have removed the spread. The cue
-   flash shows the choice (yellow for continue, blue for turn back).
-   The maths lives in futureWeights so a headless test can check it.
+   loses by forgetting something the frames did show. The cue flash shows
+   the choice in advance (one colour to continue, one to turn back).
+   The animation is a toy. The error bar under it uses MEASURED, the final
+   results of the project. The maths lives in futureWeights and finding so
+   a headless test can check it.
    ========================================================================== */
 
 export const P_LEVELS = [0, 0.25, 0.5]
+
+/* Final one-ball results, squared error eight frames ahead, mean of three
+   seeds. A is the same for every model and zero once a cue was shown. Each
+   F row follows P_LEVELS, and the cue row averages over all cue lags. */
+export const MEASURED = {
+  A: [0, 13.9, 18.4],
+  F: {
+    gru:   { name: 'the GRU',                  none: [2.6, 2.9, 2.8],    cue: [2.8, 3.0, 3.0] },
+    ssm:   { name: 'the state space model',    none: [1.8, 2.3, 2.6],    cue: [1.8, 2.2, 3.2] },
+    slot:  { name: 'the slot model',           none: [4.5, 3.8, 4.1],    cue: [4.5, 17.4, 21.9] },
+    tfull: { name: 'the full transformer',     none: [4.5, 4.1, 4.8],    cue: [4.6, 5.4, 7.1] },
+    t16:   { name: 'the 16 frame transformer', none: [29.9, 16.0, 13.0], cue: [35.6, 27.5, 28.1], window: 16 },
+    t8:    { name: 'the 8 frame transformer',  none: [51.8, 23.7, 19.3], cue: [52.7, 36.4, 36.8], window: 8 },
+  },
+}
+const METER_MAX = 55
+
+/* A, F and a plain sentence for one setting of the demo. */
+export function finding(model, p, cue) {
+  const i = P_LEVELS.indexOf(p)
+  const m = MEASURED.F[model]
+  const A = cue ? 0 : MEASURED.A[i]
+  const F = (cue ? m.cue : m.none)[i]
+  let text
+  if (A > 0) text = `No model can know which side comes next. ${Math.round(100 * A / (A + F))}% of the error of ${m.name} is ambiguity.`
+  else if (cue && p > 0) text = 'The cue gave the answer away, so every bit of error is memory failure.'
+  else text = 'The ball always continues, so every bit of error is memory failure.'
+  if (m.window) text += ` It forgets a ball that hides for more than ${m.window} frames.`
+  else if (model === 'slot' && cue && p > 0) text += ' The slot model remembers the ball but ignores the cue.'
+  return { A, F, text }
+}
 
 /* Probability mass on each exit side, given what the observer has seen. */
 export function futureWeights(p, cueSeen, outcome) {
@@ -38,7 +71,8 @@ export function createBallWall(canvas, opts = {}) {
   if (!ctx) return null
 
   let p = 0.5
-  let cueOn = true
+  let cueOn = false
+  let model = 'gru'
   let outcome = 'back'
   let t = T_APPROACH + 0.6      // first still frame sits inside the hidden phase
   let raf = 0
@@ -49,6 +83,9 @@ export function createBallWall(canvas, opts = {}) {
   const cueBox = root.querySelector('[data-cue]')
   const readout = root.querySelector('[data-readout]')
   const bar = root.querySelector('[data-bar]')
+  const modelBox = root.querySelector('[data-model]')
+  const outA = root.querySelector('[data-a]')
+  const outF = root.querySelector('[data-f]')
 
   function readColours() {
     const cs = getComputedStyle(document.documentElement)
@@ -65,13 +102,31 @@ export function createBallWall(canvas, opts = {}) {
     p = next
     pButtons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.p) === p)))
     rollOutcome()
+    report()
     paint()
   }
-  function setCue(on) { cueOn = on; paint() }
+  function setCue(on) { cueOn = on; report(); paint() }
+  function setModel(next) { model = next; report() }
+
+  // the measured error only changes with the settings, never with the animation
+  function report() {
+    const { A, F, text } = finding(model, p, cueOn)
+    bar?.style.setProperty('--a', (A / METER_MAX).toFixed(3))
+    bar?.style.setProperty('--f', (F / METER_MAX).toFixed(3))
+    if (outA) outA.textContent = A.toFixed(1)
+    if (outF) outF.textContent = F.toFixed(1)
+    if (readout) readout.textContent = text
+  }
 
   pButtons.forEach((b) => b.addEventListener('click', () => setP(Number(b.dataset.p))))
   cueBox?.addEventListener('change', () => setCue(cueBox.checked))
+  modelBox?.addEventListener('change', () => setModel(modelBox.value))
   pButtons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.p) === p)))
+
+  // a reload can restore old form values, so read them before the first report
+  if (cueBox) cueOn = cueBox.checked
+  if (modelBox) model = modelBox.value
+  report()
 
   let w = 1, h = 1
   function resize() {
@@ -142,16 +197,6 @@ export function createBallWall(canvas, opts = {}) {
       ctx.arc(bx, cy, r, 0, Math.PI * 2)
       ctx.fill()
     }
-
-    const A = ambiguity(p, cueSeen)
-    if (bar) bar.style.setProperty('--a', A.toFixed(2))
-    if (readout) {
-      readout.textContent = inHidden
-        ? (cueSeen ? 'Cue seen. Ambiguity is zero, so any error left is memory failure.'
-          : p === 0 ? 'The ball always continues. Ambiguity is zero.'
-            : 'Two futures remain. The spread between them is ambiguity, and no model can remove it.')
-        : 'Hidden frames are where a predictor has to remember.'
-    }
   }
 
   function ghost(x, y, r, colour, weight, label) {
@@ -186,6 +231,6 @@ export function createBallWall(canvas, opts = {}) {
     start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame) } },
     stop() { cancelAnimationFrame(raf); raf = 0 },
     refreshTheme() { colours = readColours(); paint() },
-    setP, setCue,
+    setP, setCue, setModel,
   }
 }

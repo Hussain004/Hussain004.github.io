@@ -1341,6 +1341,7 @@ dialog.win::backdrop {
 .win-text strong { color: var(--text); font-weight: 600; }
 .win-text .credit { font-size: .82rem; color: var(--text-3); }
 .win-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
+.win-links + .credit { margin-top: 1rem; }
 
 .win-demo { min-width: 0; }
 .demo-stage {
@@ -1364,7 +1365,7 @@ dialog.win::backdrop {
 }
 .fig-cap b { color: var(--text-2); font-weight: 600; }
 .win-fig { margin: 0 var(--pad) var(--pad); padding-top: 1.25rem; border-top: 1px solid var(--rule); }
-.win-fig img { width: 100%; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--paper-raised); }
+.win-fig img, .win-fig video { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--paper-raised); }
 
 /* Before and after slider. The repaired map is clipped to the right of the
    handle, and the whole figure is one range input, so touch, mouse, and
@@ -1461,7 +1462,7 @@ dialog.win::backdrop {
 .meter {
   position: relative;
   flex: 1;
-  height: 8px;
+  height: 12px;
   border-radius: 99px;
   background: var(--paper-sunk);
   border: 1px solid var(--rule);
@@ -1471,9 +1472,24 @@ dialog.win::backdrop {
   position: absolute;
   inset: 0 auto 0 0;
   width: calc(var(--a, 0) * 100%);
-  background: var(--amber);
-  border-radius: 99px;
-  transition: width .5s var(--ease);
+  background: var(--ink-3);
+  transition: width .5s var(--ease), left .5s var(--ease);
+}
+.meter i + i { left: calc(var(--a, 0) * 100%); width: calc(var(--f, 0) * 100%); background: var(--amber); }
+.ball-key { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin-top: .55rem; font-size: .7rem; color: var(--text-2); }
+.ball-key span::before { content: ''; display: inline-block; width: .65em; height: .65em; margin-right: .5em; border-radius: 2px; background: var(--ink-3); }
+.ball-key .is-f::before { background: var(--amber); }
+.ball-key b { color: var(--text); }
+.pick { display: inline-flex; align-items: center; gap: .6rem; }
+.pick .mono { color: var(--text-3); font-size: .66rem; }
+.pick select {
+  max-width: 100%;
+  padding: .4rem .7rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 .84rem var(--sans);
 }
 .ball-readout { margin-top: .75rem; min-height: 3em; font-size: .88rem; color: var(--text-2); }
 
@@ -1951,7 +1967,7 @@ code {
   .wrap { width: 100%; }
   .skip, .nav, .robot-layer, .robot-tip, .drive-hud, .yard, .hero-actions, .crop-stage, .hero::before, .hero::after,
   .grow-report, .grow-frame, .copy-mail, .footer .socials,
-  dialog.win, .compare, .ball-stage, .ball-controls, .ball-meter, .fig-cap {
+  dialog.win, .compare, .ball-stage, .ball-controls, .ball-meter, .ball-key, .fig-cap {
     display: none !important;
   }
   .hero { padding: 0 0 1rem; }

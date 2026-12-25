@@ -221,6 +221,7 @@ function openWindow(id) {
 $$('dialog.win').forEach((win) => {
   win.addEventListener('close', () => {
     demos[win.dataset.demo]?.stop()
+    $$('video', win).forEach((v) => v.pause())
     if (location.hash === `#${win.id}`) history.replaceState(null, '', location.pathname + location.search)
   })
   // the dialog fills its own box, so a click that lands on it is a click on the backdrop

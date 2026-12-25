@@ -267,8 +267,8 @@
             <span class="ev-body">A conformal region holds the true position on 89.8 percent of steps for a 90 percent target when calibrated on matching sessions. The calibration does not transfer to changed sessions, and the report says so.</span>
           </a></li>
           <li><a class="ev" href="#w-dl4stg" data-open="w-dl4stg">
-            <span class="ev-head"><b>Ambiguity or memory failure</b><span class="chip is-progress">In progress</span></span>
-            <span class="ev-body">Next-frame error splits exactly into the part no model can remove and the part a better memory can, measured against the true posterior.</span>
+            <span class="ev-head"><b>Ambiguity or memory failure</b><span class="chip">Course project</span></span>
+            <span class="ev-body">Forecast error after an occlusion splits exactly into what no model can know and what a model forgot. For the four best of six models, 79 to 88 percent was never avoidable.</span>
           </a></li>
           <li><a class="ev" href="#w-samosa" data-open="w-samosa">
             <span class="ev-head"><b>SAMOSA</b><span class="chip">Open source</span></span>
@@ -578,12 +578,12 @@
       </button>
 
       <button class="card reveal" data-delay="2" type="button" data-open="w-dl4stg">
-        <span class="card-media"><img src="/projects/dl4stg-futures.webp" alt="A hidden ball with two dashed circles marking where it may reappear" loading="lazy" width="800" height="500" /></span>
+        <span class="card-media"><img src="/projects/dl4stg-card.webp" alt="Driver view in the CARLA simulator, stopped beside a parked van as a pedestrian crosses the road" loading="lazy" width="800" height="500" /></span>
         <span class="card-body">
-          <span class="card-kicker">Deep Learning <span class="chip is-progress">In progress</span></span>
+          <span class="card-kicker">Deep Learning</span>
           <span class="card-title">Ambiguity or memory failure?</span>
-          <span class="card-text">When a video predictor fails after an occlusion, how much of the error could any model have avoided?</span>
-          <span class="card-key"><b>Exact</b> split of error into ambiguity and memory failure</span>
+          <span class="card-text">A pedestrian walks behind a van and the forecast is wrong. Was the answer unknowable, or did the model forget?</span>
+          <span class="card-key"><b>79 to 88%</b> of the error of the four best models is unavoidable</span>
           <span class="card-foot">Open window <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-expand"/></svg></span>
         </span>
       </button>
@@ -906,7 +906,7 @@
   <div class="win-inner">
     <header class="win-head">
       <div>
-        <p class="card-kicker">Deep Learning course project, Fall 2026 <span class="chip is-progress">In progress</span></p>
+        <p class="card-kicker">Deep Learning course project, Fall 2026</p>
         <h3 id="w-dl4stg-t">Ambiguity or memory failure?</h3>
       </div>
       <button class="win-close" type="button" data-close aria-label="Close window"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-close"/></svg></button>
@@ -924,27 +924,51 @@
             <button type="button" data-p="0.25">0.25</button>
             <button type="button" data-p="0.5" aria-pressed="true">0.5</button>
           </div>
-          <label class="switch"><input type="checkbox" data-cue checked /> <span>Cue light flashes the choice</span></label>
+          <label class="pick"><span class="mono">Memory</span>
+            <select data-model>
+              <option value="gru">GRU</option>
+              <option value="ssm">State space (Mamba)</option>
+              <option value="slot">Slot model</option>
+              <option value="tfull">Transformer, all frames</option>
+              <option value="t16">Transformer, last 16 frames</option>
+              <option value="t8">Transformer, last 8 frames</option>
+            </select>
+          </label>
+          <label class="switch"><input type="checkbox" data-cue /> <span>Cue light flashes the choice</span></label>
         </div>
         <div class="ball-meter">
-          <span class="mono">Ambiguity A</span>
-          <span class="meter" data-bar style="--a: 1"><i></i></span>
+          <span class="mono">Measured error</span>
+          <span class="meter" data-bar><i></i><i></i></span>
         </div>
-        <p class="ball-readout" data-readout aria-live="polite">Hidden frames are where a predictor has to remember.</p>
-        <p class="fig-cap"><b>Figure.</b> A toy restaging of the world. The dashed circles are the two futures, and the real code computes the exact posterior over them.</p>
+        <p class="ball-key mono"><span class="is-a">Ambiguity <b data-a>18.4</b></span><span class="is-f">Memory failure <b data-f>2.8</b></span></p>
+        <p class="ball-readout" data-readout aria-live="polite"></p>
+        <p class="fig-cap"><b>Figure.</b> The animation is a toy restaging, and the dashed circles are the two futures. The error bar is real. It shows the measured squared error of the chosen model eight frames ahead, as a mean over three training seeds.</p>
       </div>
 
       <div class="win-text">
-        <p><strong>Problem.</strong> A next-frame predictor can fail after an object is hidden for two reasons. The future may be unknowable, which no model can fix. Or the model may have forgotten what it saw, which a better model can fix.</p>
-        <p><strong>Approach.</strong> The best prediction is the posterior mean given the frames so far, so total error splits exactly into ambiguity A and memory failure F. The code computes that posterior from the true generator, which makes A and F exact for every model. Six models share one encoder and decoder and differ only in memory. They are a GRU, transformers with 8, 16, and all earlier frames, a four-block Mamba state space model, and a slot model.</p>
-        <p><strong>Result.</strong> Eight steps ahead with p at 0.5 and no cue, ambiguity is 18.4 for every model. Memory failure is 2.8 for the GRU, 4.8 for the full-context transformer, and 2.7 for the state space model. The windowed transformers fail at 13.3 and 19.2, so their memory failure is as large as the ambiguity itself. These are three-seed means.</p>
-        <p class="credit">With Muhammad Bin Tariq. The write-up is still in progress.</p>
+        <p><strong>Problem.</strong> A car loses sight of a pedestrian behind a parked van and must still predict where they will come out. A wrong forecast has two possible causes. The past frames may not hold the answer, which no model can fix. Or the model saw what it needed and lost it, which a better memory can fix. Benchmarks report only the sum.</p>
+        <p><strong>Approach.</strong> We built a small world with a dial p for how often a hidden ball turns back. In that world the best possible forecast can be computed exactly, by listing every path that still fits the frames so far. Error then splits into ambiguity A and memory failure F. We trained six memories with equal parameter budgets and three seeds each.</p>
+        <p><strong>Result.</strong> With p at 0.5, 79 to 88 percent of the error of the four best models is ambiguity. What remains has clear causes. A transformer that sees 8 or 16 frames loses the ball once it stays hidden for longer than that. The slot model keeps the ball but ignores a cue light that gives the answer away, and its failure rises from 4.1 to 21.9.</p>
+        <p><strong>On the road.</strong> The same forecasts drive a car in CARLA. A car that reacts only to what it sees hits 46 percent of the pedestrians who step out. With any of the six memories it hits none. The cost of failure is time. When the pedestrian turns back, the models still stop 89 to 100 percent of the time, against 68 percent for the exact forecast.</p>
+        <p><strong>Limits.</strong> The exact split needs a known generator, so it only works in simulation. In CARLA the pedestrian is scripted and the models read a simplified top view, not the camera. With two identical balls, training three times longer changed the ranking of the models, and the slot model trained unstably there.</p>
+        <div class="win-links">
+          <a class="btn btn-primary" href="https://github.com/Hussain004/DL4STG-Project" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-github"/></svg>Source</a>
+          <a class="btn btn-ghost" href="https://youtu.be/CBg9iwngv94" target="_blank" rel="noopener noreferrer">Video in 1440p<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-arrow"/></svg></a>
+        </div>
+        <p class="credit">With Muhammad Bin Tariq.</p>
       </div>
     </div>
 
     <figure class="win-fig">
-      <img src="/projects/dl4stg-decomposition.webp" alt="Stacked bars splitting total error into a shared ambiguity block and a memory failure block for six models, and a dot plot of memory failure per seed" width="1800" height="764" loading="lazy" />
-      <figcaption class="fig-cap"><b>Figure.</b> Left, total error as ambiguity plus memory failure for each model. Right, memory failure per seed on a log scale. The slot model has one seed.</figcaption>
+      <video controls muted playsinline preload="none" poster="/projects/dl4stg-carla-poster.webp" width="1280" height="720" aria-label="Four CARLA episodes with the driver view, a top view, the frame the model reads, and a braking timeline for each planner">
+        <source src="/projects/dl4stg-carla.mp4" type="video/mp4" />
+      </video>
+      <figcaption class="fig-cap"><b>Video.</b> Four simulated crossings, 49 seconds, no sound. A car that only looks hits the pedestrian. The exact forecast brakes in time, and slows without stopping when the pedestrian turns back. The 8 frame transformer forgets the pedestrian and stops for nobody.</figcaption>
+    </figure>
+
+    <figure class="win-fig">
+      <img src="/projects/dl4stg-results.webp" alt="Left, stacked bars of ambiguity and memory failure for six models. Right, memory failure against hiding time, which jumps for the 8 and 16 frame transformers once the ball is hidden longer than their window and stays flat for the other four." width="1800" height="708" loading="lazy" />
+      <figcaption class="fig-cap"><b>Figure.</b> Left, total error as ambiguity plus memory failure. Right, memory failure against how long the ball stays hidden. Means over three seeds.</figcaption>
     </figure>
   </div>
 </dialog>

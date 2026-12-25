@@ -11,8 +11,8 @@ for (const [, id] of html.matchAll(/data-open="([^"]+)"/g)) {
   assert.match(html, new RegExp(`<dialog[^>]*id="${id}"`), `${id} is not a dialog`)
 }
 
-// every local image exists
-for (const [, src] of html.matchAll(/src="(\/[^"]+\.(?:webp|png|jpg|svg))"/g)) {
+// every local image, poster and video exists
+for (const [, src] of html.matchAll(/(?:src|poster)="(\/[^"]+\.(?:webp|png|jpg|svg|mp4))"/g)) {
   assert.ok(existsSync(`./public${src}`), `missing image ${src}`)
 }
 
@@ -21,7 +21,7 @@ assert.ok(!/[–—]/.test(html), 'em or en dash in index.html')
 assert.ok(!/CVPR|ICML|WACV/.test(html), 'a venue is named for Agri-JEPA')
 
 // private repositories stay unlinked
-for (const repo of ['Agri-JEPA', 'localization-under-change', 'DL4STG-Project', 'hive-nav-sim', 'hive-nav']) {
+for (const repo of ['Agri-JEPA', 'localization-under-change', 'hive-nav-sim', 'hive-nav']) {
   assert.ok(!new RegExp(`github\\.com/Hussain004/${repo}(?![\\w-])`, 'i').test(html), `links private repo ${repo}`)
 }
 
