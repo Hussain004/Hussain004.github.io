@@ -16,6 +16,9 @@ for (const [, src] of html.matchAll(/(?:src|poster)="(\/[^"]+\.(?:webp|png|jpg|s
   assert.ok(existsSync(`./public${src}`), `missing image ${src}`)
 }
 
+// every linked PDF exists
+for (const [, href] of html.matchAll(/href="(\/[^"]+\.pdf)"/g)) assert.ok(existsSync(`./public${href}`), `missing file ${href}`)
+
 // copy rules: no em or en dashes, no venue named for Agri-JEPA
 assert.ok(!/[–—]/.test(html), 'em or en dash in index.html')
 assert.ok(!/CVPR|ICML|WACV/.test(html), 'a venue is named for Agri-JEPA')
