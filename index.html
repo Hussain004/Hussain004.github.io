@@ -263,8 +263,8 @@
             <span class="ev-body">Pre-registered gates and plant-clustered bootstrap intervals. A calendar-clock baseline showed that most apparent field gains were cohort identification, not growth.</span>
           </a></li>
           <li><a class="ev" href="#w-loc" data-open="w-loc">
-            <span class="ev-head"><b>Localization Under Change</b><span class="chip is-progress">In progress</span></span>
-            <span class="ev-body">A conformal region holds the true position on 89.8 percent of steps for a 90 percent target when calibrated on matching sessions. The calibration does not transfer to changed sessions, and the report says so.</span>
+            <span class="ev-head"><b>Localization Under Change</b><span class="chip">Course project</span></span>
+            <span class="ev-body">A robot that was picked up and moved should say it is lost. An alarm on the scans cuts wrong poses from 22.1 to 5.0 percent of frames, and the robot gives no pose more often instead.</span>
           </a></li>
           <li><a class="ev" href="#w-dl4stg" data-open="w-dl4stg">
             <span class="ev-head"><b>Ambiguity or memory failure</b><span class="chip">Course project</span></span>
@@ -289,8 +289,8 @@
             <span class="ev-body">Texture features from LiDAR height and roughness maps fuse with RGB features. LiDAR alone is the weakest source, yet the fusion matches or beats RGB on all seven dates and reaches 100 percent on the last two.</span>
           </a></li>
           <li><a class="ev" href="#w-loc" data-open="w-loc">
-            <span class="ev-head"><b>Localization Under Change</b><span class="chip is-progress">In progress</span></span>
-            <span class="ev-body">Odometry, scan matching, loop closures, and localizer poses fail in different ways. A pose graph with a robust cost keeps the parts that agree and drops the rest.</span>
+            <span class="ev-head"><b>Localization Under Change</b><span class="chip">Course project</span></span>
+            <span class="ev-body">Odometry, scan matching, loop closures, and localizer poses fail in different ways. A pose graph with a Cauchy cost keeps the parts that agree and ignores the rest.</span>
           </a></li>
           <li><a class="ev" href="#w-agrijepa" data-open="w-agrijepa">
             <span class="ev-head"><b>Agri-JEPA</b><span class="chip">Senior year project</span></span>
@@ -567,12 +567,12 @@
       </button>
 
       <button class="card reveal" data-delay="1" type="button" data-open="w-loc">
-        <span class="card-media"><img src="/projects/loc-repaired.webp" alt="Scan endpoints drawn over a repaired office map, mostly explained by the map" loading="lazy" width="800" height="500" /></span>
+        <span class="card-media"><img src="/projects/loc-card.webp" alt="Office floor plan with the solved path of the robot in green and the wrong poses of the filter in rust, scattered over other rooms" loading="lazy" width="800" height="500" /></span>
         <span class="card-body">
-          <span class="card-kicker">Mobile Robotics <span class="chip is-progress">In progress</span></span>
+          <span class="card-kicker">Mobile Robotics</span>
           <span class="card-title">Localization Under Change</span>
-          <span class="card-text">Repairing a stale office map with a pose graph and no ground truth, so a robot stops jumping to look-alike places.</span>
-          <span class="card-key"><b>65.6% to 86.7%</b> cold-start localization on the repaired map</span>
+          <span class="card-text">Furniture moves, the map goes stale, and the robot jumps to a look-alike room. It repairs its own map after every session, with no ground truth.</span>
+          <span class="card-key"><b>65.6% to 91.1%</b> of cold starts find the right place</span>
           <span class="card-foot">Open window <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-expand"/></svg></span>
         </span>
       </button>
@@ -863,41 +863,97 @@
   </div>
 </dialog>
 
-<dialog class="win" id="w-loc" aria-labelledby="w-loc-t">
+<dialog class="win" id="w-loc" data-demo="loc" aria-labelledby="w-loc-t">
   <div class="win-inner">
     <header class="win-head">
       <div>
-        <p class="card-kicker">EE565 and CS593 Mobile Robotics, Fall 2026 <span class="chip is-progress">In progress</span></p>
+        <p class="card-kicker">EE565 and CS593 Mobile Robotics course project, Fall 2026</p>
         <h3 id="w-loc-t">Localization Under Change, repairing stale maps with pose graphs</h3>
       </div>
       <button class="win-close" type="button" data-close aria-label="Close window"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-close"/></svg></button>
     </header>
 
     <div class="win-grid">
-      <div class="win-demo">
-        <div class="compare" id="loc-compare" style="--pos: 50%">
-          <img class="compare-base" src="/projects/loc-stale.webp" alt="Scan endpoints over the stale map, many in red" width="972" height="688" loading="lazy" />
-          <img class="compare-top" src="/projects/loc-repaired.webp" alt="The same scan endpoints over the repaired map, mostly in green" width="972" height="688" loading="lazy" />
-          <span class="compare-tag is-left mono">Stale map 45%</span>
-          <span class="compare-tag is-right mono">Repaired map 88%</span>
-          <span class="compare-line" aria-hidden="true"></span>
-          <input class="compare-range" type="range" min="0" max="100" value="50" aria-label="Slide between the stale map and the repaired map" />
+      <div class="win-demo" id="loc-stage">
+        <div class="demo-stage loc-stage">
+          <canvas id="loc-canvas" role="img" aria-label="Office floor plan with the true path of the robot and the poses from the chosen source. Poses more than 0.6 metres off are drawn in rust."></canvas>
         </div>
-        <p class="fig-cap"><b>Figure.</b> Scan endpoints of a test session at ground-truth poses, in the window with the most changed cells. Green endpoints are explained by the map and red ones are not. Slide to compare. The map was repaired from a different session.</p>
+        <div class="ball-controls">
+          <div class="seg" role="group" aria-label="Where the poses come from">
+            <button type="button" data-src="odo">Odometry</button>
+            <button type="button" data-src="filt" aria-pressed="true">Grid filter</button>
+            <button type="button" data-src="ls">Graph, least squares</button>
+            <button type="button" data-src="cau">Graph, Cauchy</button>
+          </div>
+          <label class="switch"><input type="checkbox" data-repair /> <span>Repair the map from these poses</span></label>
+        </div>
+        <div class="ball-meter">
+          <span class="mono">Wrong poses</span>
+          <span class="meter" data-bar><i></i><i></i></span>
+          <b class="mono" data-wrong>34.2%</b>
+        </div>
+        <p class="ball-readout" data-readout aria-live="polite"></p>
+        <p class="loc-key mono"><span class="k-true">True path</span><span class="k-ok">Right</span><span class="k-bad">Over 0.6 m off</span><span class="k-add">Cell added</span><span class="k-rem">Cell removed</span></p>
+        <p class="fig-cap"><b>Figure.</b> One real drive of nine minutes through the changed office, one pose per second. The ring is the robot and the dot is where the chosen source puts it. The strip shows the whole drive. The true path only scores the poses, and the method never sees it.</p>
       </div>
 
       <div class="win-text">
-        <p><strong>Problem.</strong> A robot localizes against a map. When people move furniture the map goes stale and the localizer can jump to a similar looking place. In 61 of 62 large jumps in the data, the scan really does fit the look-alike better.</p>
-        <p><strong>Approach.</strong> The method builds a pose graph on SE(2) from odometry, ICP scan matching, loop closures, and the localizer's own trusted poses, and solves it with a Gauss-Newton optimizer written from scratch. The map is rebuilt from the corrected poses. No ground truth enters the method, which is scored on the public part of LILocBench.</p>
-        <p><strong>Result.</strong> On two sessions with moved furniture, cold-start localization succeeds on 86.7 percent of attempts with the repaired map against 65.6 percent with the stale one, and on 91.1 percent when the map is repaired after every session. A tracker that starts from the trusted poses is wrong on 1 of 4912 frames, against 31 percent for the filter alone.</p>
-        <p><strong>Limits.</strong> A conformal region holds the true position on 89.8 percent of steps for a 90 percent target when calibrated on matching sessions. Calibration does not transfer to changed sessions. A windowed belief meant to stop look-alike jumps also failed its pass line.</p>
-        <p class="credit">With Umar Habib. Supervisor Dr. Talha Manzoor. The write-up is still in progress.</p>
+        <p><strong>Problem.</strong> A robot localizes against a map that was built once. Then people move the furniture. The scan can now fit a wrong place better than the right one, and the pose jumps there. We looked at 62 large jumps, and in 61 of them the wrong place did fit better. Repairing the map needs good poses, and the robot has none it can fully trust.</p>
+        <p><strong>Approach.</strong> We keep the filter poses that pass a check on spread and scan fit, and call them anchors. A pose graph joins them with odometry, scan matching, and loop closures. Our own Gauss-Newton solver finds the poses that agree best, and the scans are replayed from there to add and remove map cells. No ground truth is used. The robot repeats this after every session.</p>
+        <p><strong>Result.</strong> On two sessions with moved furniture, 91.1 percent of cold starts find the right place, against 65.6 percent on the old map. When the newest earlier session is a day old, the figure is 78 to 84 percent against 64 percent, on one session. A Kalman filter that tracks on the repaired map is wrong on 1 of 4912 frames. The grid filter alone is wrong on 28 and 34 percent.</p>
+        <p><strong>If someone moves the robot.</strong> An alarm watches how well the scans fit the map. When the fit stays low, the robot drops its pose and starts again. Wrong poses fall from 22.1 to 5.0 percent of frames. The price is that the robot has no pose on 31.2 percent of frames, up from 16.6.</p>
+        <p><strong>Limits.</strong> The data is one office from the public LILocBench recordings, with two changed sessions that can be scored. The moves of the robot are cut together from recordings, and nothing ran on a live robot. A test on a session where nothing had changed met one of its two criteria. We also tried to read a warning from the filter's own uncertainty, and that did not work.</p>
+        <div class="win-links">
+          <a class="btn btn-primary" href="https://mapmend.vercel.app" target="_blank" rel="noopener noreferrer">Play the live demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-arrow"/></svg></a>
+        </div>
+        <p class="credit">In the demo you match a real scan to the map by hand, watch the map repair itself, and kidnap the robot. With Umar Habib. Supervisor Dr. Talha Manzoor.</p>
       </div>
     </div>
 
     <figure class="win-fig">
-      <img src="/projects/loc-pipeline.webp" alt="Four panels showing a stale map with new scans, a pose graph with loop closure, the optimized graph, and the updated map" width="1600" height="455" loading="lazy" />
-      <figcaption class="fig-cap"><b>Figure.</b> The four steps. A stale map meets new scans, a pose graph links odometry, scan matches, and loop closures, the optimizer ignores a wrong anchor, and the replayed scans update the map.</figcaption>
+      <!-- steps:start -->
+      <ol class="steps">
+        <li>
+          <svg viewBox="0 0 400 250" role="img" aria-label="An office map with a removed desk, a new sofa, and three robot poses that jumped to the opposite corridor"><path class="s-wall" d="M12 12H388V238H12ZM118 88H168M190 88H282V162H232M210 162H118V88M200 88V162"/><rect class="s-desk" x="182" y="14" width="44" height="20"/><circle class="s-hit" cx="36" cy="102" r="2.6"/><circle class="s-hit" cx="36" cy="110" r="2.6"/><circle class="s-hit" cx="36" cy="118" r="2.6"/><circle class="s-hit" cx="36" cy="126" r="2.6"/><circle class="s-hit" cx="36" cy="134" r="2.6"/><circle class="s-hit" cx="36" cy="142" r="2.6"/><circle class="s-hit" cx="36" cy="150" r="2.6"/><circle class="s-hit" cx="20" cy="100" r="2.6"/><circle class="s-hit" cx="20" cy="150" r="2.6"/><circle class="s-hit" cx="28" cy="100" r="2.6"/><circle class="s-hit" cx="28" cy="150" r="2.6"/><path class="s-true" d="M115.6 200L159.5 200L203.4 200L247.3 200L291.2 200L329.2 183.4L334 140.4L334 96.5L320.5 56.8L278 50L234.1 50L190.2 50L146.3 50L102.4 50L68.1 72.4L66 116L66 159.9L85 196.5"/><path class="s-jump" d="M278 50L278 221"/><circle class="s-ok" cx="115.6" cy="200" r="4.6"/><circle class="s-ok" cx="159.5" cy="200" r="4.6"/><circle class="s-ok" cx="203.4" cy="200" r="4.6"/><circle class="s-ok" cx="247.3" cy="200" r="4.6"/><circle class="s-ok" cx="291.2" cy="200" r="4.6"/><circle class="s-ok" cx="329.2" cy="183.4" r="4.6"/><circle class="s-ok" cx="334" cy="140.4" r="4.6"/><circle class="s-ok" cx="334" cy="96.5" r="4.6"/><circle class="s-ok" cx="190.2" cy="50" r="4.6"/><circle class="s-ok" cx="146.3" cy="50" r="4.6"/><circle class="s-ok" cx="102.4" cy="50" r="4.6"/><circle class="s-ok" cx="68.1" cy="72.4" r="4.6"/><circle class="s-ok" cx="66" cy="116" r="4.6"/><circle class="s-ok" cx="66" cy="159.9" r="4.6"/><circle class="s-ok" cx="85" cy="196.5" r="4.6"/><circle class="s-hole" cx="320.5" cy="56.8" r="4.6"/><circle class="s-hole" cx="278" cy="50" r="4.6"/><circle class="s-hole" cx="234.1" cy="50" r="4.6"/><circle class="s-bad" cx="320.5" cy="221" r="4.6"/><circle class="s-bad" cx="278" cy="221" r="4.6"/><circle class="s-bad" cx="234.1" cy="221" r="4.6"/><text x="238" y="29" text-anchor="start">gone now</text><text class="t-add" x="17" y="168" text-anchor="start">new</text><text class="t-bad" x="236" y="120" text-anchor="middle">jump to a</text><text class="t-bad" x="236" y="136" text-anchor="middle">look-alike</text></svg>
+          <h4><span class="mono">1</span>Drive on the old map</h4>
+          <p>The robot localizes with the map it has. A desk is gone and a sofa is new, so for a few frames a wrong place fits the scan better and the pose jumps there.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 400 250" role="img" aria-label="A drifted chain of poses that does not close, with one loop closure, three good anchors, and one wrong anchor far away"><g class="s-faint"><path class="s-wall" d="M12 12H388V238H12ZM118 88H168M190 88H282V162H232M210 162H118V88M200 88V162"/><rect class="s-desk" x="182" y="14" width="44" height="20"/></g><path class="s-odo" d="M115.6 200L160 200L204.4 200.6L248.9 201.7L293.3 203.5L332.5 188.9L340.4 145.9L343.8 101.6L334 60.4L292.2 48.9L248.1 43.7L204 37.9L160 31.6L116.1 24.7L78.1 40.9L67.9 83.9L59.3 127.5L70.2 167.6"/><path class="s-loop" d="M115.6 200L70.2 167.6"/><path class="s-tie" d="M204.4 200.6L207.4 195"/><path class="s-tie" d="M340.4 145.9L329 144.4"/><path class="s-tie" d="M116.1 24.7L107.4 54"/><path class="s-tiebad" d="M292.2 48.9L278 221"/><circle class="s-node" cx="115.6" cy="200" r="4.6"/><circle class="s-node" cx="160" cy="200" r="4.6"/><circle class="s-node" cx="204.4" cy="200.6" r="4.6"/><circle class="s-node" cx="248.9" cy="201.7" r="4.6"/><circle class="s-node" cx="293.3" cy="203.5" r="4.6"/><circle class="s-node" cx="332.5" cy="188.9" r="4.6"/><circle class="s-node" cx="340.4" cy="145.9" r="4.6"/><circle class="s-node" cx="343.8" cy="101.6" r="4.6"/><circle class="s-node" cx="334" cy="60.4" r="4.6"/><circle class="s-node" cx="292.2" cy="48.9" r="4.6"/><circle class="s-node" cx="248.1" cy="43.7" r="4.6"/><circle class="s-node" cx="204" cy="37.9" r="4.6"/><circle class="s-node" cx="160" cy="31.6" r="4.6"/><circle class="s-node" cx="116.1" cy="24.7" r="4.6"/><circle class="s-node" cx="78.1" cy="40.9" r="4.6"/><circle class="s-node" cx="67.9" cy="83.9" r="4.6"/><circle class="s-node" cx="59.3" cy="127.5" r="4.6"/><circle class="s-node" cx="70.2" cy="167.6" r="4.6"/><path class="s-anc" d="M207.4 188.5l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-anc" d="M329 137.9l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-anc" d="M107.4 47.5l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-ancbad" d="M278 214.5l6.5 6.5-6.5 6.5-6.5-6.5z"/></svg>
+          <h4><span class="mono">2</span>Link the poses into a graph</h4>
+          <p>Each dot is one pose per second. Odometry and scan matching link neighbours, but they drift, so the loop stays open. A loop closure links the end to the start. Trusted filter poses become anchors, and one of them is wrong.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 400 250" role="img" aria-label="The solved chain closes into a clean loop, and the wrong anchor is cut off"><g class="s-faint"><path class="s-wall" d="M12 12H388V238H12ZM118 88H168M190 88H282V162H232M210 162H118V88M200 88V162"/><rect class="s-desk" x="182" y="14" width="44" height="20"/></g><path class="s-ghost" d="M115.6 200L160 200L204.4 200.6L248.9 201.7L293.3 203.5L332.5 188.9L340.4 145.9L343.8 101.6L334 60.4L292.2 48.9L248.1 43.7L204 37.9L160 31.6L116.1 24.7L78.1 40.9L67.9 83.9L59.3 127.5L70.2 167.6"/><path class="s-edge" d="M116.6 200.3L160.9 199.4L205.2 198.6L248.5 199.8L291.8 201.1L329.3 185.7L333.5 143.2L334.7 99.2L322.3 59.4L280.3 52.4L236.6 52.3L192.9 52.3L149.3 52.3L105.6 52.2L70.5 73.6L67.8 117.1L67.4 160.8L86.1 197.1"/><path class="s-loop" d="M86.1 197.1L116.6 200.3"/><path class="s-tie" d="M205.2 198.6L207.4 195"/><path class="s-tie" d="M333.5 143.2L329 144.4"/><path class="s-tie" d="M105.6 52.2L107.4 54"/><path class="s-off" d="M280.3 52.4L278 221"/><circle class="s-node" cx="116.6" cy="200.3" r="4.6"/><circle class="s-node" cx="160.9" cy="199.4" r="4.6"/><circle class="s-node" cx="205.2" cy="198.6" r="4.6"/><circle class="s-node" cx="248.5" cy="199.8" r="4.6"/><circle class="s-node" cx="291.8" cy="201.1" r="4.6"/><circle class="s-node" cx="329.3" cy="185.7" r="4.6"/><circle class="s-node" cx="333.5" cy="143.2" r="4.6"/><circle class="s-node" cx="334.7" cy="99.2" r="4.6"/><circle class="s-node" cx="322.3" cy="59.4" r="4.6"/><circle class="s-node" cx="280.3" cy="52.4" r="4.6"/><circle class="s-node" cx="236.6" cy="52.3" r="4.6"/><circle class="s-node" cx="192.9" cy="52.3" r="4.6"/><circle class="s-node" cx="149.3" cy="52.3" r="4.6"/><circle class="s-node" cx="105.6" cy="52.2" r="4.6"/><circle class="s-node" cx="70.5" cy="73.6" r="4.6"/><circle class="s-node" cx="67.8" cy="117.1" r="4.6"/><circle class="s-node" cx="67.4" cy="160.8" r="4.6"/><circle class="s-node" cx="86.1" cy="197.1" r="4.6"/><path class="s-anc" d="M207.4 188.5l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-anc" d="M329 137.9l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-anc" d="M107.4 47.5l6.5 6.5-6.5 6.5-6.5-6.5z"/><path class="s-ancoff" d="M278 214.5l6.5 6.5-6.5 6.5-6.5-6.5z"/></svg>
+          <h4><span class="mono">3</span>Solve for the poses that agree best</h4>
+          <p>The solver moves every pose until the links agree, and the loop closes. The Cauchy cost gives a link that disagrees strongly almost no weight, so the wrong anchor does not bend the path.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 400 250" role="img" aria-label="Beams from the solved poses remove the old desk from the map and add the new sofa"><path class="s-wall" d="M12 12H388V238H12ZM118 88H168M190 88H282V162H232M210 162H118V88M200 88V162"/><path class="s-ray" d="M192.9 52.3L136 13"/><path class="s-ray" d="M192.9 52.3L144 13"/><path class="s-ray" d="M192.9 52.3L152 13"/><path class="s-ray" d="M192.9 52.3L160 13"/><path class="s-ray" d="M192.9 52.3L168 13"/><path class="s-ray" d="M192.9 52.3L176 13"/><path class="s-ray" d="M192.9 52.3L184 13"/><path class="s-ray" d="M192.9 52.3L192 13"/><path class="s-ray" d="M192.9 52.3L200 13"/><path class="s-ray" d="M192.9 52.3L208 13"/><path class="s-ray" d="M192.9 52.3L216 13"/><path class="s-ray" d="M192.9 52.3L224 13"/><path class="s-ray" d="M192.9 52.3L232 13"/><path class="s-ray" d="M192.9 52.3L240 13"/><path class="s-ray" d="M192.9 52.3L248 13"/><path class="s-ray" d="M67.8 117.1L36 102"/><path class="s-ray" d="M67.8 117.1L36 110"/><path class="s-ray" d="M67.8 117.1L36 118"/><path class="s-ray" d="M67.8 117.1L36 126"/><path class="s-ray" d="M67.8 117.1L36 134"/><path class="s-ray" d="M67.8 117.1L36 142"/><path class="s-ray" d="M67.8 117.1L36 150"/><rect class="s-rem" x="182" y="14" width="44" height="20"/><rect class="s-add" x="30.5" y="100.0" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="105.5" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="111.0" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="116.5" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="122.0" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="127.5" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="133.0" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="138.5" width="4.7" height="4.7"/><rect class="s-add" x="30.5" y="144.0" width="4.7" height="4.7"/><rect class="s-add" x="14.5" y="100" width="4.7" height="4.7"/><rect class="s-add" x="14.5" y="144.0" width="4.7" height="4.7"/><rect class="s-add" x="20.0" y="100" width="4.7" height="4.7"/><rect class="s-add" x="20.0" y="144.0" width="4.7" height="4.7"/><rect class="s-add" x="25.5" y="100" width="4.7" height="4.7"/><rect class="s-add" x="25.5" y="144.0" width="4.7" height="4.7"/><path class="s-edge" d="M116.6 200.3L160.9 199.4L205.2 198.6L248.5 199.8L291.8 201.1L329.3 185.7L333.5 143.2L334.7 99.2L322.3 59.4L280.3 52.4L236.6 52.3L192.9 52.3L149.3 52.3L105.6 52.2L70.5 73.6L67.8 117.1L67.4 160.8L86.1 197.1L116.6 200.3"/><circle class="s-node" cx="116.6" cy="200.3" r="4.6"/><circle class="s-node" cx="160.9" cy="199.4" r="4.6"/><circle class="s-node" cx="205.2" cy="198.6" r="4.6"/><circle class="s-node" cx="248.5" cy="199.8" r="4.6"/><circle class="s-node" cx="291.8" cy="201.1" r="4.6"/><circle class="s-node" cx="329.3" cy="185.7" r="4.6"/><circle class="s-node" cx="333.5" cy="143.2" r="4.6"/><circle class="s-node" cx="334.7" cy="99.2" r="4.6"/><circle class="s-node" cx="322.3" cy="59.4" r="4.6"/><circle class="s-node" cx="280.3" cy="52.4" r="4.6"/><circle class="s-node" cx="236.6" cy="52.3" r="4.6"/><circle class="s-node" cx="192.9" cy="52.3" r="4.6"/><circle class="s-node" cx="149.3" cy="52.3" r="4.6"/><circle class="s-node" cx="105.6" cy="52.2" r="4.6"/><circle class="s-node" cx="70.5" cy="73.6" r="4.6"/><circle class="s-node" cx="67.8" cy="117.1" r="4.6"/><circle class="s-node" cx="67.4" cy="160.8" r="4.6"/><circle class="s-node" cx="86.1" cy="197.1" r="4.6"/><text class="t-rem" x="238" y="29" text-anchor="start">removed</text><text class="t-add" x="17" y="168" text-anchor="start">added</text></svg>
+          <h4><span class="mono">4</span>Replay the scans and edit the map</h4>
+          <p>Every scan is drawn again from its corrected pose. A cell that beams keep hitting is added. A cell that beams keep passing through is removed.</p>
+        </li>
+      </ol>
+      <!-- steps:end -->
+      <p class="loc-key mono"><span class="k-ok">Pose</span><span class="k-anc">Anchor</span><span class="k-bad">Wrong pose or anchor</span><span class="k-loop">Loop closure</span><span class="k-ghost">Before solving</span><span class="k-add">Added</span><span class="k-rem">Removed</span></p>
+      <figcaption class="fig-cap"><b>Figure.</b> How a pose graph repairs a map, on a small made-up office. The path in steps 3 and 4 is the real output of our solver on this small graph.</figcaption>
+    </figure>
+
+    <figure class="win-fig">
+      <img src="/projects/loc-results.webp" alt="Left, cold starts that find the right place, 65.6 percent on the original map, 86.7 percent when repaired once, and 91.1 percent when repaired after every session. Right, wrong poses fall from 22.1 to 5.0 percent of frames with the fit alarm while frames with no pose rise from 16.6 to 31.2 percent." width="1800" height="708" loading="lazy" />
+      <figcaption class="fig-cap"><b>Figure.</b> Left, 90 cold starts on the two changed sessions. Repaired once means from the other changed session. Right, test files where the robot is suddenly somewhere else 30 times.</figcaption>
+    </figure>
+
+    <figure class="win-fig loc-real">
+      <div class="compare" id="loc-compare" style="--pos: 50%">
+        <img class="compare-base" src="/projects/loc-stale.webp" alt="Scan endpoints over the stale map, many in red" width="972" height="688" loading="lazy" />
+        <img class="compare-top" src="/projects/loc-repaired.webp" alt="The same scan endpoints over the repaired map, mostly in green" width="972" height="688" loading="lazy" />
+        <span class="compare-tag is-left mono">Stale map 45%</span>
+        <span class="compare-tag is-right mono">Repaired map 88%</span>
+        <span class="compare-line" aria-hidden="true"></span>
+        <input class="compare-range" type="range" min="0" max="100" value="50" aria-label="Slide between the stale map and the repaired map" />
+      </div>
+      <figcaption class="fig-cap"><b>Figure.</b> The repair up close, in the part of the office that changed most. Each point is where a laser beam ended. Green points are explained by the map and red ones are not. Slide to compare. The map was repaired from a different session. Over the whole session the share goes from 76.7 to 88.4 percent.</figcaption>
     </figure>
   </div>
 </dialog>

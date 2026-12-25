@@ -206,6 +206,11 @@ const demos = {
     load: () => import('./ballwall.js'),
     init: (mod, canvas) => mod.createBallWall(canvas, { root: $('#ball-stage') }),
   }),
+  loc: lazyScene({
+    host: $('#loc-stage'), canvas: $('#loc-canvas'), labels: null,
+    load: () => import('./posemap.js'),
+    init: (mod, canvas) => mod.createPoseMap(canvas, { root: $('#loc-stage'), reduced }),
+  }),
 }
 
 function openWindow(id) {

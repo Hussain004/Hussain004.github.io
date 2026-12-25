@@ -1493,6 +1493,58 @@ dialog.win::backdrop {
 }
 .ball-readout { margin-top: .75rem; min-height: 3em; font-size: .88rem; color: var(--text-2); }
 
+/* Localization window. The real drive, then the four steps. */
+.loc-stage { aspect-ratio: 27 / 16; padding: .6rem; background: var(--paper-raised); border: 1px solid var(--rule); }
+.loc-stage canvas { display: block; width: 100%; height: 100%; }
+#loc-stage .seg { flex-wrap: wrap; }
+#loc-stage .seg button { padding-inline: .7rem; font-size: .72rem; }
+#loc-stage .ball-meter b { min-width: 3.4em; text-align: right; font-size: .8rem; color: var(--text); }
+.loc-key { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .68rem; color: var(--text-2); }
+.loc-key span::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; background: var(--k, var(--ink)); }
+.loc-key .k-true::before { height: 2px; width: 1.1em; border-radius: 0; vertical-align: middle; }
+.loc-key .k-ok { --k: var(--sprout); }
+.loc-key .k-bad { --k: var(--amber); }
+.loc-key .k-anc { --k: var(--sprout); }
+.loc-key .k-anc::before { border-radius: 1px; transform: rotate(45deg); background: var(--paper-raised); border: 2px solid var(--k); }
+.loc-key .k-loop::before { height: 3px; width: 1.1em; border-radius: 0; vertical-align: middle; background: var(--peri); }
+.loc-key .k-ghost::before { height: 0; width: 1.3em; border-radius: 0; vertical-align: middle; background: none; border-top: 2px dashed var(--ink-3); }
+.loc-key .k-add { --k: var(--peri); }
+.loc-key .k-rem { --k: var(--clay); }
+.loc-key .k-add::before, .loc-key .k-rem::before { border-radius: 1px; }
+.loc-real { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 3vw, 2.25rem); align-items: end; }
+
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem clamp(1.25rem, 3vw, 2.25rem); margin-bottom: 1.25rem; padding: 0; list-style: none; }
+.steps svg { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--paper-raised); }
+.steps h4 { display: flex; align-items: center; gap: .6rem; margin-top: .85rem; font-size: 1.02rem; }
+.steps h4 .mono { flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: .74rem; }
+.steps p { margin-top: .35rem; font-size: .88rem; line-height: 1.55; color: var(--text-2); }
+.steps path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.steps text { font: 500 13px var(--sans); fill: var(--ink-2); }
+.steps .t-bad { fill: var(--amber); }
+.steps .t-add { fill: var(--peri); }
+.steps .t-rem { fill: var(--clay); }
+.steps .s-wall { stroke: var(--ink); stroke-width: 4; stroke-linecap: square; stroke-linejoin: miter; }
+.steps .s-desk { fill: var(--ink); }
+.steps .s-faint { opacity: .16; }
+.steps .s-true { stroke: var(--sprout); stroke-width: 1.5; opacity: .45; }
+.steps .s-ok, .steps .s-node { fill: var(--sprout); stroke: var(--paper-raised); stroke-width: 1.5; }
+.steps .s-bad { fill: var(--amber); }
+.steps .s-hole { fill: var(--paper-raised); stroke: var(--sprout); stroke-width: 1.5; }
+.steps .s-hit { fill: var(--peri); }
+.steps .s-jump { stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.steps .s-odo, .steps .s-edge { stroke: var(--sprout); stroke-width: 2.5; }
+.steps .s-loop { stroke: var(--peri); stroke-width: 3.5; }
+.steps .s-tie { stroke: var(--sprout); stroke-width: 1.5; }
+.steps .s-anc { fill: var(--paper-raised); stroke: var(--sprout); stroke-width: 2.2; }
+.steps .s-tiebad { stroke: var(--amber); stroke-width: 1.8; }
+.steps .s-ancbad { fill: var(--amber); }
+.steps .s-off { stroke: var(--amber); stroke-width: 1.2; stroke-dasharray: 2 6; opacity: .6; }
+.steps .s-ancoff { stroke: var(--amber); stroke-width: 2; stroke-dasharray: 3 3; }
+.steps .s-ghost { stroke: var(--ink-3); stroke-width: 1.6; stroke-dasharray: 5 5; opacity: .8; }
+.steps .s-ray { stroke: var(--ink-3); stroke-width: .8; opacity: .6; }
+.steps .s-add { fill: var(--peri); }
+.steps .s-rem { fill: var(--clay-soft); stroke: var(--clay); stroke-width: 1.8; stroke-dasharray: 4 3; }
+
 /* A window is a sheet on a phone */
 @media (max-width: 720px) {
   dialog.win {
@@ -1506,6 +1558,7 @@ dialog.win::backdrop {
   }
   .win-inner { max-height: 100dvh; height: 100dvh; }
   .win-grid { grid-template-columns: minmax(0, 1fr); padding-top: 1.1rem; }
+  .steps, .loc-real { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --------------------------------------------------------------------------
